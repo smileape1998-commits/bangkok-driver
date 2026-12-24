@@ -2,6 +2,8 @@
    สีขาวที่ k = 5 หรือ 9 คือส่วนที่ย้อมตามคัน */
 import { Clay, ring } from './clay.js';
 import { rgb } from './core.js';
+import { kit, into } from './dress.js';
+import { has, stamp } from './kit3d.js';
 const W = '#ffffff', DK = '#1d1f28', TY = '#1a1b21', MET = '#c3c9d6', GL = '#26313f', SKIN = '#c98d64', HS = 1.36;
 
 /* ล้อรถยนต์: ซุ้มล้อ ยาง และล้อแม็กห้าก้าน */
@@ -54,13 +56,26 @@ const moto = k => k.put({ s: 1.34 }, k => {
   for (const s of [-1, 1]) { k.path([[s * .09, .88, .13], [s * .17, .79, -.2], [s * .16, .38, -.02]], [.082, .066, .045], '#36415f', { n: 6 }); k.blob(s * .16, .31, -.06, .09, .09, .24, '#d8dae2', { n: 7, m: 4 }); k.path([[s * .18, 1.27, .08], [s * .3, 1.08, -.1], [s * .32, 1.05, -.28]], [.066, .05, .038], W, o(0, 5)); k.blob(s * .32, 1.04, -.36, .06, .06, .1, SKIN, { n: 6, m: 4 }); }
   k.limb([0, 1.34, .06], [0, 1.46, .05], .05, .05, SKIN, { n: 6 }); k.blob(0, 1.55, .03, .28, .3, .32, '#eceef4', { n: 12, m: 7, k: 8 }); k.blob(0, 1.555, -.005, .272, .125, .3, GL, { n: 12, m: 4, k: 10 });
 });
-export const CARS = { sedan, taxi, pickup, tuktuk, bus, moto };
+/* รุ่นจาก Blender (art/build_cars.py) โค้ดปั้นข้างบนเป็นตัวสำรองตอนโหลด GLB ไม่ได้ แท็กซี่ = เก๋งที่ครึ่งล่างทาสีที่สอง + ป้าย */
+const CREAM = '#ffdc62', two = m => m === '#fefefe/9' ? [CREAM, 8] : null;
+const GLB = { taxi: k => { stamp(k, 'cars', 'sedan', two); stamp(k, 'cars', 'taxi'); }, moto: k => k.put({ s: 1.34 }, k => stamp(k, 'cars', 'moto')),
+  tuktuk: k => { stamp(k, 'cars', 'tuktuk'); k.put({ y: .2, z: -.42, yaw: Math.PI, s: 1.24 }, k => human(k, { shirt: '#8fb7e0', sit: true, grip: true, lod: true })); } };
+const car = (kind, old) => k => has('cars') ? (GLB[kind] || (k => stamp(k, 'cars', kind)))(k) : old(k);
+export const CARS = Object.fromEntries(Object.entries({ sedan, taxi, pickup, tuktuk, bus, moto }).map(([n, f]) => [n, car(n, f)]));
 /* ตำแหน่งไฟ: x ข้าง, y สูง, b ท้าย, f หน้า */
 export const LAMPS = { sedan: [.71, .75, 2.43, -2.42], taxi: [.71, .75, 2.43, -2.42], pickup: [.755, .87, 2.81, -2.82], tuktuk: [.54, .72, 1.76, -1.5], bus: [.925, .95, 4.93, -4.98], moto: [.1, .98, 1.18, -.8] };
-export const parked = (k, x, y, z, yaw, col) => k.put({ x, y, z, yaw, s: 1.34 }, k => moped(k, col, 8, true));
+export const parked = (k, x, y, z, yaw, col) => k.put({ x, y, z, yaw, s: 1.34 }, k => has('cars') ? stamp(k, 'cars', 'parked', m => m === '#ffffff/9' ? [col, 8] : null) : moped(k, col, 8, true));
 
+/* คนจาก Blender: เลือกทรงผมกับเสื้อจากสีที่ส่งมา สีเดิมได้คนเดิมเสมอ หรือสั่งตรงด้วย who (0 ชาย, 1 ผมบ๊อบ, 2 มวยผม, 3 หางม้า) */
+const seedOf = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), vivid = c => { const q = rgb(c); return Math.max(...q) - Math.min(...q) > .3; }, dye = (c, f) => rgb(c).map(v => v * f);
+function people(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin = SKIN, sit = false, grip = false, lod = false, kk = 0, legs = true, cap = false, apron = '', who } = {}) {
+  const T = lod ? '_lod' : '', y = sit ? -.42 : 0, w = cap || vivid(hat) ? 0 : who ?? [0, 1, 0, 2, 0, 3][seedOf(shirt + pants + hat) % 6], hd = cap || vivid(hat) ? 'cap' : ['short', 'bob', 'bun', lod ? 'bun' : 'tail'][w], m = { shirt: [shirt, kk], trim: [dye(shirt, .74), kk], pants: [pants, 0], shoe: [w ? '#8d5a4a' : '#e4e6ee', 0], sole: ['#7d8496', 0], skin: [skin, 0], hair: [hd === 'cap' ? '#2d2228' : hat, 0], hat: [hat, 8] }, p = n => m[n] || null;
+  k.put({ y }, k => { stamp(k, 'people', (w && !(lod && (sit || grip)) ? 'w_' : 'm_') + (grip ? 'grip' : sit ? 'sit' : 'stand') + T, p); stamp(k, 'people', 'head_' + hd + T, p); if (apron) k.blob(0, 1.04, .1, .3, .5, .06, apron, { n: 8, m: 4, e: 5 }); });
+  if (legs && sit) stamp(k, 'people', 'legs_sit' + T, p); else if (legs) for (const s of [-1, 1]) k.put({ x: s * .085, y: .88 }, k => limbLeg(k, pants, lod)); return k;
+}
 /* คน สูงราว 1.7 เมตร คูณ HS ให้เข้ากับสัดส่วนเมือง part: all = ทั้งตัว, body = ไม่มีขา (ใช้กับคนเดินที่ขาแกว่ง), leg = ขาเดียว */
-export function human(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin = SKIN, sit = false, grip = false, lod = false, kk = 0, legs = true, cap = false, apron = '' } = {}) {
+export function human(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin = SKIN, sit = false, grip = false, lod = false, kk = 0, legs = true, cap = false, apron = '', who } = {}) {
+  if (has('people')) return people(k, { shirt, pants, hat, skin, sit, grip, lod, kk, legs, cap, apron, who });
   const n = lod ? 6 : 9, y = sit ? -.42 : 0, z0 = 0, T = (Y, z, w, d) => ring(0, Y + y, z, w, d, { n, e: 2.6, plane: 'y' });
   k.loft([T(.84, z0, .3, .2), T(.95, z0, .31, .21), T(1.12, z0, .3, .2), T(1.34, z0 - .01, .39, .22), T(1.43, z0 - .02, .32, .17), T(1.48, z0 - .02, .13, .12)], shirt, { k: kk }); if (apron) k.blob(0, 1.04 + y, .1, .3, .5, .06, apron, { n: 8, m: 4, e: 5 });
   for (const s of [-1, 1]) { const el = grip ? [s * .27, 1.12 + y, .14] : [s * .245, 1.12 + y, -.01], h = grip ? [s * .24, 1.1 + y, .4] : sit ? [s * .14, .96 + y, .24] : [s * .235, .88 + y, .07]; k.path([[s * .185, 1.37 + y, -.015], [(s * .2 + el[0]) / 2, 1.26 + y, -.015], el], [.055, .054, .046], shirt, { n: lod ? 5 : 7, k: kk, round: !lod }); k.path([el, h], [.036, .028], skin, { n: 5 }); k.blob(h[0], h[1] - .03, h[2] + .01, .055, .09, .06, skin, { n: 6, m: 4 });
@@ -69,16 +84,18 @@ export function human(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin =
   k.blob(0, 1.665 + y, -.025, .215, .19, .215, hat, { n: lod ? 8 : 12, m: 5, pitch: .22, k: cap ? 8 : 0 }); if (cap) k.blob(0, 1.68 + y, .13, .18, .02, .13, hat, { n: 8, m: 3, k: 8 }); return k;
 }
 /* ขาหนึ่งข้าง จุดหมุนอยู่ที่สะโพก */
-export function limbLeg(k, pants = '#39405c', lod = false) { k.path([[0, .03, 0], [0, -.4, .015], [0, -.8, -.01]], [.085, .064, .046], pants, { n: lod ? 5 : 8, round: !lod }); k.blob(0, -.835, .045, .09, .09, .25, '#e4e6ee', { n: lod ? 6 : 8, m: 4 }); return k; }
+export function limbLeg(k, pants = '#39405c', lod = false, kk = 0) { if (has('people')) return stamp(k, 'people', lod ? 'leg_lod' : 'leg', n => n === 'pants' ? [pants, kk] : n === 'shoe' ? ['#e4e6ee', 0] : ['#7d8496', 0]); k.path([[0, .03, 0], [0, -.4, .015], [0, -.8, -.01]], [.085, .064, .046], pants, { n: lod ? 5 : 8, round: !lod, k: kk }); k.blob(0, -.835, .045, .09, .09, .25, '#e4e6ee', { n: lod ? 6 : 8, m: 4 }); return k; }
 export const man = (k, x, y, z, yaw, o) => k.put({ x, y, z, yaw, s: HS }, k => human(k, o)); export { HS };
 
 /* ต้นไม้: พุ่มมนหลายก้อน ด้านล่างเข้มกว่า */
 const tone = (c, y0, y1) => { const [r, g, b] = rgb(c), h = q => Math.max(0, Math.min(255, Math.round(q * 255))).toString(16).padStart(2, '0'); return p => { const u = Math.round(Math.max(0, Math.min(1, (p[1] - y0) / (y1 - y0))) * 5) / 5, m = .68 + u * .46; return '#' + h(r * m + u * .05) + h(g * m + u * .04) + h(b * m * .96); }; };
 export function tree(k, x, z, s, c, r) {
+  if (kit()) { const yaw = r() * 6; for (let i = 0; i < 6; i++) r(); return into(k, 'tree1', x, 0, z, { s, yaw, leaf: c }); }   /* สุ่มครบเท่าต้นที่ปั้นในโค้ด ผังเมืองจึงไม่ขยับ */
   k.path([[x, 0, z], [x + .1 * s, 1.3 * s, z], [x, 2.7 * s, z + .1 * s]], [.3 * s, .2 * s, .13 * s], '#6d5444', { n: 5 }); const f = tone(c, 1.9 * s, 5.4 * s), a0 = r() * 6; for (let i = 0; i < 4; i++) { const a = a0 + i * 2.1, R = i ? 1.05 * s : 0, q = (i ? 2.3 + r() * .5 : 3) * s; k.blob(x + Math.cos(a) * R, i ? 2.9 * s + r() * .6 * s : 4.1 * s, z + Math.sin(a) * R, q, q * .84, q, f, { n: 7, m: 4, e: 2, soft: true }); }
 }
 export function palm(k, x, z, r) {
+  if (kit()) { const s = .92 + r() * .2, yaw = r() * 6; r(); return into(k, 'palm', x, 0, z, { s, yaw, leaf: '#5f9e5a' }); }
   const h = 6.2 + r(), b = r() * .8 - .4; k.path([[x, 0, z], [x + b * .4, h * .5, z], [x + b, h, z + b * .4]], [.26, .17, .14], '#8c7458', { n: 6 }); const X = x + b, Z = z + b * .4, f = tone('#5f9e5a', h - 1.6, h + .7), a0 = r() * 6;
   for (let i = 0; i < 8; i++) { const a = a0 + i * .785, c = Math.cos(a), s = Math.sin(a), L = 2.5 + (i % 2) * .5, P = (u, w) => [X + c * u * L - s * w, h + Math.sin(u * 2.5) * .75 - u * u * 1.5 + .1, Z + s * u * L + c * w], g = [0, .35, .7, 1].map(u => { const w = Math.sin(.35 + u * 2.6) * .36; return [P(u, -w).map((v, j) => j === 1 ? v - .14 : v), P(u, 0), P(u, w).map((v, j) => j === 1 ? v - .14 : v)]; }); k.surf(g, f, { wrap: false, soft: true }); k.surf(g.map(q => q.map(p => [p[0], p[1] - .02, p[2]])), f, { wrap: false, inside: true, soft: true }); }
 }
-export const bush = (k, x, y, z, s, c = '#5f9e5a') => { const f = tone(c, y, y + 1.4 * s); k.blob(x, y + .55 * s, z, 1.3 * s, 1.1 * s, 1.3 * s, f, { n: 7, m: 4, e: 2, soft: true }); k.blob(x + .3 * s, y + .95 * s, z + .15 * s, .85 * s, .8 * s, .85 * s, f, { n: 7, m: 4, e: 2, soft: true }); };
+export const bush = (k, x, y, z, s, c = '#5f9e5a') => { if (kit()) return into(k, 'bush', x, y, z, { s, yaw: x * 7 + z * 3, leaf: c }); const f = tone(c, y, y + 1.4 * s); k.blob(x, y + .55 * s, z, 1.3 * s, 1.1 * s, 1.3 * s, f, { n: 7, m: 4, e: 2, soft: true }); k.blob(x + .3 * s, y + .95 * s, z + .15 * s, .85 * s, .8 * s, .85 * s, f, { n: 7, m: 4, e: 2, soft: true }); };

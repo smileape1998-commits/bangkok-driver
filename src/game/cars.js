@@ -7,7 +7,8 @@ const pick = r => r < .34 ? 'taxi' : r < .66 ? 'sedan' : r < .8 ? 'tuktuk' : r <
 export class Cars {
   constructor(roads, rnd = Math.random) {
     this.roads = roads; this.rnd = rnd; this.t = 0; this.main = roads.edges.filter(e => e.kind === 'main'); this.list = []; this.folk = []; this.honk = null; this.hush = 0;
-    for (let i = 0; i < CFG.carsMax + CFG.motos; i++) { const kind = i < CFG.carsMax ? pick(((i * 7) % 20 + .5) / 20) : 'moto'; this.list.push({ i, kind, moto: kind === 'moto', len: LEN[kind], wid: WID[kind], tint: rnd(), on: false, x: 0, z: 0, yaw: 0, v: 0, off: 0, wait: 0, sig: 0 }); }
+    for (let i = 0; i < CFG.carsMax + CFG.motos; i++) { const kind = i < CFG.carsMax ? pick(((i * 7) % 20 + .5) / 20) : 'moto'; this.list.push({ i, kind, moto: kind === 'moto', len: LEN[kind], wid: WID[kind], tint: rnd(), on: false, x: 0, z: 0, yaw: 0, v: 0, off: 0, wait: 0, sig: 0, j: -1 }); }
+    [this.X, this.Z, this.R, this.FX, this.FZ] = Array.from({ length: 5 }, () => new Float64Array(this.list.length + 8));   // เผื่อรถเสียที่เพิ่มทีหลัง
   }
   /* รถเสียหนึ่งคันต่อกะ เปิดไฟกะพริบขวางเลนซ้าย ให้พ้นจุดใน avoid */
   breakdown(avoid) {
@@ -27,12 +28,14 @@ export class Cars {
   /* เลือกถนนถัดไปไว้ก่อนถึงแยก จะได้เปิดไฟเลี้ยวทัน */
   plan(c) {
     const n = c.dir > 0 ? c.e.b : c.e.a, next = n.adj.filter(e => e !== c.e && e.kind === 'main' && !this.roads.shut(e)); if (!next.length) { c.next = { dead: true }; return; }
-    const e = next[Math.floor(this.rnd() * next.length)], dir = e.a === n ? 1 : -1, k = c.dir * dir * (c.e.dx * e.dz - c.e.dz * e.dx); c.next = { e, dir }; c.sig = k > .4 ? 1 : k < -.4 ? -1 : 0;
+    const e = next[Math.floor(this.rnd() * next.length)], dir = e.a === n ? 1 : -1, k = c.dir * dir * (c.e.dx * e.dz - c.e.dz * e.dx); c.next = { e, dir }; c.sig = next.length < 2 ? 0 : k > .4 ? 1 : k < -.4 ? -1 : 0;   // ถนนโค้งที่ไม่มีทางเลือกไม่ต้องเปิดไฟเลี้ยว
   }
   step(dt, p, want, speed = 1, wet = 0) {
     this.t += dt; this.honk = null; this.hush -= dt; const bikes = CFG.carsMax + Math.round(Math.min(CFG.motos, CFG.motos * (.45 + .5 * want / CFG.cars))); want = Math.min(CFG.carsMax, Math.round(want));
-    const live = this.list.filter(o => o.on), R = 24;
-    this.list.forEach((c, i) => {
+    /* ตำแหน่งรถทุกคันในอาร์เรย์ตัวเลข: คัดคันที่อยู่ไกลทิ้งได้เร็วก่อนคิดละเอียด */
+    const live = this.list.filter(o => o.on), n = live.length, X = this.X, Z = this.Z, R = this.R; for (const c of this.list) c.j = -1; live.forEach((o, j) => { o.j = j; X[j] = o.x; Z[j] = o.z; R[j] = o.broken ? 37 : 24; });
+    const F = this.folk, nf = F.length; if (this.FX.length < nf) { this.FX = new Float64Array(nf * 2); this.FZ = new Float64Array(nf * 2); } const FX = this.FX, FZ = this.FZ; for (let j = 0; j < nf; j++) { FX[j] = F[j].x; FZ[j] = F[j].z; }
+    const one = (c, i) => {
       if (c.broken) return; if (i < CFG.carsMax ? i >= want : i >= bikes) { if (c.on && Math.hypot(c.x - p.x, c.z - p.z) > 70) c.on = false; if (!c.on) return; }
       if (!c.on) { this.place(c, p, this.t < 1 ? 45 : 75, 150); return; } if (Math.hypot(c.x - p.x, c.z - p.z) > 165 || c.wait > 14) { this.place(c, p, 85, 155); return; }
       const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw); let goal = c.moto ? CFG.motoSpeed * (.85 + c.tint * .3) * (1 - wet * .2) : CFG.carSpeed * speed * (c.kind === 'bus' ? .75 : .85 + c.tint * .3), mine = false, dodge = false; const room = c.moto ? [16, 16] : null;
@@ -41,7 +44,7 @@ export class Cars {
         if (room) GAPS.forEach((g, k) => { if (Math.abs(r + g - c.off) < W) room[k] = Math.min(room[k], gap + o.v * .8); });
         if (Math.abs(r) < W) { if (o.broken && f < 36) dodge = true; if (gap < 10) { const v = Math.max(0, gap * 1.3); if (v < goal) { goal = v; mine = o === p; } } }
       };
-      for (const o of live) { const r = o.broken ? 37 : R; if (o !== c && Math.abs(o.x - c.x) < r && Math.abs(o.z - c.z) < r && o.on) front(o, o.len, o.wid, o.broken); } if ((p.y || 0) < 2) front(p, 2.6, 1, true); for (const o of this.folk) if (Math.abs(o.x - c.x) < 14 && Math.abs(o.z - c.z) < 14) front(o, .8, 1.4, true);
+      const cx = c.x, cz = c.z; for (let j = 0; j < n; j++) { const r = R[j], dx = X[j] - cx, dz = Z[j] - cz; if (dx < r && dx > -r && dz < r && dz > -r) { const o = live[j]; if (o !== c && o.on) front(o, o.len, o.wid, o.broken); } } if ((p.y || 0) < 2) front(p, 2.6, 1, true); for (let j = 0; j < nf; j++) { const dx = FX[j] - cx, dz = FZ[j] - cz; if (dx < 14 && dx > -14 && dz < 14 && dz > -14) front(F[j], .8, 1.4, true); }
       const blocked = goal < 1.5; let light = false;
       if (!c.turn) { const n = c.dir > 0 ? c.e.b : c.e.a, stop = c.e.len - (c.moto ? 12 : 16.2) - c.len / 2 - c.s; if (stop > -1.5 && stop < 13 && this.light(n, c.e) === 'r') { light = true; goal = Math.min(goal, Math.max(0, stop * 1.2)); } if (!c.next && c.e.len - c.s < 36) this.plan(c); }
       c.v += Math.max(-16 * dt, Math.min((c.moto ? 7 : 5) * dt, goal - c.v)); if (c.v < .05) c.v = 0; c.wait = c.v < .4 ? c.wait + dt : 0; c.slow = goal < c.v - .3 || c.v < .3;
@@ -57,7 +60,8 @@ export class Cars {
         let m; if (Math.abs(det) < .25) m = { x: lerp(a.x, b.x, .5), z: lerp(a.z, b.z, .5) }; else { const k = ((b.x - a.x) * -F[1] + (b.z - a.z) * F[0]) / det; m = { x: a.x + D[0] * k, z: a.z + D[1] * k }; }
         c.turn = { a, b, m, e, dir, k: 0, off: c.off, len: Math.max(4, Math.hypot(m.x - a.x, m.z - a.z) + Math.hypot(b.x - m.x, b.z - m.z)) };
       }
-    });
+    };
+    this.list.forEach((c, i) => { one(c, i); if (c.j >= 0) { X[c.j] = c.x; Z[c.j] = c.z; } });
   }
   /* เลนข้างๆ ว่างพอไหม */
   roomy(c, lane) { const q = this.pos(c.e, c.dir, c.s, LANE[lane]), fx = -Math.sin(q.yaw), fz = -Math.cos(q.yaw); return !this.list.some(o => { if (o === c || !o.on) return false; const dx = o.x - q.x, dz = o.z - q.z; return Math.abs(dx * fx + dz * fz) < (c.len + o.len) / 2 + 4 && Math.abs(dx * -fz + dz * fx) < (c.wid + o.wid) / 2; }); }

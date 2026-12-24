@@ -2,6 +2,7 @@
 import { CFG } from '../config.js';
 const BAR = 10;   // ทางม้าลายอยู่ห่างกลางแยกเท่านี้ (ตรงกับที่วาดใน city.js)
 const big = n => n.adj.filter(e => e.kind === 'main').length > 2;
+const onward = (n, e) => { const M = n.adj.filter(q => q.kind === 'main'); return M.length === 2 ? M[M[0] === e ? 1 : 0] : null; };   // ถนนโค้ง: ท่อนถัดไปที่ทางเท้าต่อถึงกัน
 export class People {
   constructor(roads, cars, rnd) {
     this.roads = roads; this.cars = cars; this.rnd = rnd; this.walks = roads.edges.filter(e => e.kind === 'main' && e.len > 24); this.bars = this.walks.filter(e => e.len > 40).flatMap(e => [e.a, e.b].filter(big).map(n => ({ e, n })));
@@ -21,7 +22,14 @@ export class People {
     for (const c of this.list) {
       const d = c.on ? Math.hypot(c.x - b.x, c.z - b.z) : 1e9; if (d > 105) { this.place(c, b, this.started ? 45 : 14, 95); continue; } c.v = 0; c.cool -= dt;
       const along = d => Math.atan2(-c.e.dx * d, -c.e.dz * d), over = d => Math.atan2(c.e.dz * d, -c.e.dx * d);
-      if (c.mode === 'walk') { c.v = c.pace; c.s += c.dir * c.v * dt; c.yaw = along(c.dir); if (c.s < BAR || c.s > c.e.len - BAR) { const n = c.s < BAR ? c.e.a : c.e.b; c.s = Math.max(BAR, Math.min(c.e.len - BAR, c.s)); if (big(n) && c.e.len > 40) { c.mode = 'wait'; c.n = n; } else c.dir *= -1; } }
+      if (c.mode === 'walk') {
+        c.v = c.pace; c.s += c.dir * c.v * dt; c.yaw = along(c.dir); const n = c.dir < 0 ? c.e.a : c.e.b, left = c.dir < 0 ? c.s : c.e.len - c.s;
+        if (left < BAR) {
+          const e = onward(n, c.e);
+          if (e) { if (left <= 0) { const x = c.x - c.px, z = c.z - c.pz, dir = e.a === n ? 1 : -1; c.o *= c.dir * dir; c.side = Math.sign(c.o); Object.assign(c, { e, dir, s: dir > 0 ? 0 : e.len, px: 0, pz: 0 }); this.put(c); c.px = x - c.x; c.pz = z - c.z; } }
+          else { c.s = c.dir < 0 ? BAR : c.e.len - BAR; if (big(n) && c.e.len > 40) { c.mode = 'wait'; c.n = n; } else c.dir *= -1; }
+        }
+      }
       else if (c.mode === 'wait') { c.yaw = over(-c.side); const r = this.cars.redFor(c.n, c.e); if (r >= .6 && r < 2) { c.mode = 'cross'; c.dir = -c.side; } }
       else { c.v = 2.5; c.o += c.dir * c.v * dt; c.yaw = over(c.dir); road.push(c); if (c.o * c.dir > c.e.w + 2.1) { c.o = c.dir * (c.e.w + 2.1); c.side = c.dir; c.mode = 'walk'; c.dir = c.n === c.e.a ? 1 : -1; } }
       const near = (b.y || 0) < 2 && d < 1.7 + Math.min(2, Math.abs(b.v) * .1);

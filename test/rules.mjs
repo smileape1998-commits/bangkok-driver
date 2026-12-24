@@ -18,15 +18,24 @@ import LOOKS from '../src/data/looks.json' with { type: 'json' };
 import { forecast } from '../src/game/weather.js';
 import { Surface } from '../src/game/surface.js';
 import { SHOP, kit, gear } from '../src/game/garage.js';
+import { check } from './plan.mjs';
 const seeded = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, ok = t => console.log('ผ่าน', t);
 
+/* บอต 12 สัปดาห์เริ่มก่อนคนละเธรด ระหว่างที่เธรดหลักตรวจกติกา เหลือไว้ 2 คอร์ให้เครื่องยังใช้งานได้ */
+const kinds = [['คล่อง', 1, 0], ['ปกติ', .4, .06], ['ช้า', .27, .1]], tasks = kinds.flatMap(([n, k, c]) => [1, 2, 3, 4].map(s => ({ n, args: [s, k, c, s === 1 && process.argv.includes('-v')] }))), left = tasks.slice();
+const lane = async () => { let t; while ((t = left.shift())) t.out = await new Promise((yes, no) => new Worker(new URL(import.meta.url), { workerData: t.args, argv: process.argv.slice(2) }).once('message', yes).once('error', no)); };
+const bots = isMainThread && Promise.all(Array.from({ length: Math.max(2, Math.min(6, availableParallelism() - 2)) }, lane));
 if (isMainThread) {
 { // ข้อมูลอ้างถึงของที่มีจริง
   const roads = MAP.roads.map(r => r.id), known = ['speed', 'traffic', 'carSpeed', 'foodJobs', 'personJobs', 'pay', 'offerGap', 'commission', 'rain', 'closed', 'zoneFrom', 'shop', 'shopWeight', 'queue', 'shopPay'], ids = PLACES.spots.map(p => p.id);
   for (const [k, v] of Object.entries(LOOKS)) { assert(v.name && v.options.length > 1, 'ช่องแต่งรถว่าง ' + k); assert.equal(new Set(v.options.map(o => o[0])).size, v.options.length, 'ตัวเลือกซ้ำ ' + k); for (const [id, t] of v.options) assert(t && (id === '' || /^(#[0-9a-f]{6}|[a-z]+)$/.test(id)), `ตัวเลือกผิดรูปแบบ ${k} ${id}`); }
   for (const e of EVENTS) { assert(e.id && e.headline && e.body, 'อีเวนต์ขาดข้อความ ' + e.id); for (const k of Object.keys(e.effects)) assert(known.includes(k), `อีเวนต์ ${e.id} มีผลที่เกมไม่รู้จัก: ${k}`); for (const c of e.effects.closed || []) assert(roads.includes(c), 'ไม่มีถนน ' + c); if (e.effects.shop) assert(ids.includes(e.effects.shop)); if (e.zone) assert(MAP.zones[e.zone]); assert(tags(e, MAP.zones, MAP.roads, PLACES.spots).length); }
-  assert.equal(new Set(EVENTS.map(e => e.id)).size, EVENTS.length, 'id อีเวนต์ซ้ำ'); assert.equal(REG.length, 3); for (const r of REG) { assert.equal(r.episodes.length, 3); for (const q of r.episodes) assert(ids.includes(q.to) && q.choices.length === 2); assert(ids.includes(r.from)); } ok('ข้อมูล JSON');
+  assert.equal(new Set(EVENTS.map(e => e.id)).size, EVENTS.length, 'id อีเวนต์ซ้ำ'); assert.equal(REG.length, 3); for (const r of REG) { assert.equal(r.episodes.length, 3); for (const q of r.episodes) assert(ids.includes(q.to) && q.choices.length === 2); assert(ids.includes(r.from)); }
+  /* ป้ายตึกธรรมดาต้องไม่ชื่อซ้ำหรือคล้ายร้านรับส่ง */
+  const bare = t => t.replace(/^ร้าน/, ''), twin = PLACES.signs.filter(t => PLACES.spots.some(p => bare(p.name).includes(bare(t)) || bare(t).includes(bare(p.name)))); assert.equal(PLACES.signs.length, 16, 'ป้ายตึกต้องมี 16 ใบ'); assert.deepEqual(twin, [], 'ป้ายตึกธรรมดาชื่อซ้ำกับร้านรับส่ง ผู้เล่นจะไปผิดที่');
+  ok('ข้อมูล JSON');
 }
+assert.deepEqual(check(), [], 'ผังถนนมีจุดต้องแก้'); ok('ผังถนน');
 { // ถนนไม่ตัดกันโดยไม่มีแยก และทุกจุดไปถึงกันได้แม้ถนนปิด
   const g = new Roads(MAP), X = (p, q, r) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
   for (const a of g.edges) for (const b of g.edges) if (a.i < b.i && a.a !== b.a && a.a !== b.b && a.b !== b.a && a.b !== b.b && (a.kind === 'fly') === (b.kind === 'fly')) assert(!(X(a.a, a.b, b.a) * X(a.a, a.b, b.b) < 0 && X(b.a, b.b, a.a) * X(b.a, b.b, a.b) < 0), `ถนนตัดกันไม่มีแยก ${a.road.id} ${b.road.id}`);
@@ -78,12 +87,9 @@ function week(seed, skill, careless = 0, log = false) {
     const b = S.book, n = net(b); assert.equal(n, b.person + b.food + b.tips - b.commission - Math.round(b.fuel) - b.toll - b.fine - Math.round(b.repair) - b.meal); assert(Number.isInteger(n)); money += n; rating = S.rating; tired = S.fatigue * .3; tank = S.tank; cond = S.cond; meal = S.meal; fix += Math.round(b.repair); eat += b.meal; fines += b.fine; jobs += b.jobs; if (log) console.log(day, S.events.map(e => e.id).join('+'), 'งาน', b.jobs, 'พลาด', b.missed, 'สุทธิ', n, 'คอม', b.commission, 'น้ำมัน', Math.round(b.fuel), 'ค่าปรับ', b.fine, 'ดาว', rating.toFixed(1), 'เหนื่อย', Math.round(S.fatigue));
   } return { money, rating, seen, worst, jobs, fines, dry, why, fix, eat, kept, asked, jolts };
 }
-/* เล่นหลายสัปดาห์พร้อมกันคนละเธรด */
 if (!isMainThread) parentPort.postMessage(week(...workerData));
 else {
-  const kinds = [['คล่อง', 1, 0], ['ปกติ', .4, .06], ['ช้า', .27, .1]], tasks = kinds.flatMap(([n, k, c]) => [1, 2, 3, 4].map(s => ({ n, args: [s, k, c, s === 1 && process.argv.includes('-v')] }))), left = tasks.slice();
-  const lane = async () => { let t; while ((t = left.shift())) t.out = await new Promise((yes, no) => new Worker(new URL(import.meta.url), { workerData: t.args, argv: process.argv.slice(2) }).once('message', yes).once('error', no)); };
-  await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, lane));
+  await bots;
   for (const [n] of kinds) { const W = tasks.filter(t => t.n === n).map(t => t.out), worst = Math.max(...W.map(w => w.worst)); console.log(`บอต${n}: เงินก่อนจ่ายค่าห้อง ${W.map(w => w.money).join(' ')} (ค่าห้อง ${CFG.rent}) ดาว ${W.map(w => w.rating.toFixed(1)).join(' ')} ค้างนานสุด ${worst} วิ ลูกค้าประจำ ${W.map(w => Object.values(w.seen).reduce((a, b) => a + b, 0)).join(' ')} งาน ${W.map(w => w.jobs).join(' ')} ค่าปรับ ${W.map(w => w.fines).join(' ')} (${JSON.stringify(W.map(w => w.why).reduce((a, w) => { for (const k in w) a[k] = (a[k] || 0) + w[k]; return a; }, {}))}) น้ำมันหมด ${W.map(w => w.dry).join(' ')} ซ่อม ${W.map(w => w.fix).join(' ')} ข้าว ${W.map(w => w.eat).join(' ')} ทำตามที่ขอ ${W.map(w => w.kept + '/' + w.asked).join(' ')} ตกหลุม ${W.map(w => w.jolts).join(' ')}`); assert(worst < 30, 'บอตติดค้าง'); assert(W.every(w => w.money > 1500)); }
   ok('เล่นครบ 7 วัน');
 }

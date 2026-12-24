@@ -12,6 +12,7 @@ import * as core from './world/core.js';
 import { makeBike, STOCK } from './world/bike.js';
 import * as models from './world/models.js';
 import { Clay } from './world/clay.js';
+import { loadRest } from './world/kit3d.js';
 const { $, canvas, pace } = core;
 import * as view from './world/view.js';
 import * as hud from './ui/hud.js';
@@ -92,8 +93,9 @@ function advance(dt) {
   if (!S.job && (restT -= dt) < 0) { restT = .5; const near = L => L.map(q => [Math.hypot(q.x - b.x, q.z - b.z), q]).sort((a, c) => a[0] - c[0])[0]?.[1], [say, to] = S.free ? ['', near(S.finds.marks(b))] : S.tank < CFG.tank.low ? ['ไปเติมที่ ', near(S.pumps)] : S.cond < CFG.wear.bad + 7 ? ['ไปซ่อมที่ ', near(S.garages)] : S.fatigue > CFG.fatigue.warn ? ['จุดพัก ', near(S.jobs.rest)] : S.meal < CFG.meal.low ? ['กินข้าวที่ ', near(S.jobs.rest)] : []; S.aid = to ? { say, to: S.free ? { name: 'มีอะไรบางอย่างแถวนี้' } : to } : null; if (to) { S.nav = S.roads.route(S.here(), to, { toll: S.useToll || S.free }); S.navT = 1; } }
   if (chat && (chat.t -= dt) <= 0) { const L = chat.g.ep.lines; if (chat.i < L.length) { hud.talk(chat.g.who.name, L[chat.i++], chat.g.who.color); chat.t = 6.5; } else { hud.talk(); chat = null; } }
 }
-let was = performance.now(), T = []; function loop(now) { requestAnimationFrame(loop); const ms = now - was; was = now; if (document.hidden) return; const dt = Math.min(.1, ms / 1000); advance(dt); draw(dt, now); T.push(ms); if (T.length >= 90) { pace(T.sort((a, b) => a - b)[45]); T = []; } }
+let was = performance.now(), T = []; function loop(now) { requestAnimationFrame(loop); const ms = now - was; was = now; if (document.hidden) return; const dt = Math.max(0, Math.min(.1, ms / 1000)); /* เฟรมแรกอาจได้เวลาก่อนโค้ดเริ่ม */ advance(dt); draw(dt, now); T.push(ms); if (T.length >= 90) { pace(T.sort((a, b) => a - b)[45]); T = []; } }
 function draw(dt, now) { if (view.frame(S, dt, mode)) setTimeout(() => snd.sfx('thunder'), 500); if (mode === 'play') hud.update(S, view.heading(S), now); }
 if (clip) { document.body.classList.add('clip'); demo(+Q.get('hour') || 20, today()); scr.show(null); canvas.addEventListener('click', () => { location.search = ''; }); } else home();
+loadRest().then(() => view.dress(save.look));   // ตัวถังแบบอื่นมาถึงแล้ว ถ้ากำลังลองอยู่ในหน้าแต่งรถให้เปลี่ยนเป็นของจริง
 if (import.meta.env.DEV) window.T = { core, makeBike, models, Clay, get S() { return S; }, view, hud, scr, save, bot, advance, draw, play, finish, finale, home, paper, EVENTS, CFG, stopLoop: () => { loop = () => {}; }, get paused() { return paused; } };
 if (!Q.has('still')) requestAnimationFrame(loop);

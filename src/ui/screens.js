@@ -2,7 +2,7 @@
 import { CFG } from '../config.js';
 import { $, calm } from '../world/core.js';
 import { save, keep, restart } from '../save.js';
-import { baht, esc } from './hud.js';
+import { baht, esc, thai } from './hud.js';
 import { tags, EVENTS } from '../game/events.js';
 import { REG } from '../game/regulars.js';
 import { FINDS } from '../game/finds.js';
@@ -13,26 +13,27 @@ let byKey = false; addEventListener('keydown', () => { byKey = true; }, true); a
 const ALL = ['menu', 'news', 'sum', 'end', 'book', 'shop']; export const dayIn = d => (d - 1) % CFG.rentEvery + 1;
 export function show(id) { for (const k of ALL) $(k).hidden = k !== id; $('box').hidden = true; document.body.dataset.screen = id || 'play'; if (id) { $(id).scrollTop = 0; focus($(id).querySelector('.go')); } }
 /* กล่องคำถาม: buttons = [[ข้อความ, ทำอะไร, เป็นปุ่มหลักไหม]] */
-export function box(html, buttons, cls = '') { const b = $('box'); b.className = 'screen ' + cls; b.innerHTML = `<div class="card">${html}<div class="btns"></div></div>`; const w = b.querySelector('.btns'); for (const [t, f, main] of buttons) { const q = document.createElement('button'); q.type = 'button'; q.textContent = t; if (main) q.className = 'go'; q.onclick = () => { snd.sfx('tap'); b.hidden = true; f?.(); }; w.append(q); } b.hidden = false; focus(w.querySelector('.go') || w.firstChild); }
+export function box(html, buttons, cls = '') { const b = $('box'); b.className = 'screen ' + cls; b.innerHTML = `<div class="card">${thai(html)}<div class="btns"></div></div>`; const w = b.querySelector('.btns'); for (const [t, f, main] of buttons) { const q = document.createElement('button'); q.type = 'button'; q.textContent = t; if (main) q.className = 'go'; q.onclick = () => { snd.sfx('tap'); b.hidden = true; f?.(); }; w.append(q); } b.hidden = false; focus(w.querySelector('.go') || w.firstChild); }
 export function menu({ start, how, free, garage }) {
   const d = dayIn(save.day), left = CFG.rentEvery - d + 1; $('mline').textContent = save.ending ? 'ครบสัปดาห์แล้ว เจ้าของห้องยืนรออยู่หน้าประตู' : save.day === 1 ? `ขี่มอไซค์รับงาน 7 วัน หาค่าห้องให้ครบ ${baht(CFG.rent)}` : `มีเงิน ${baht(save.money)} อีก ${left} วันต้องจ่ายค่าห้อง ${baht(CFG.rent)}`;
   $('start').textContent = save.ending ? 'ดูสรุปสัปดาห์' : `ออกกะวันที่ ${save.day}`; $('start').onclick = start; $('howb').onclick = how; $('freeb').onclick = free; $('bookb').textContent = `สมุดมุมลับ ${save.finds.length}/${FINDS.length}`; $('bookb').onclick = () => book(() => show('menu')); $('shopb').onclick = garage; const m = () => { $('mute').textContent = save.mute ? 'เปิดเสียง' : 'ปิดเสียง'; }; m(); $('mute').onclick = () => { snd.wake(); snd.mute(!save.mute); m(); };
   $('again').hidden = save.day === 1; $('again').onclick = () => box('<h2>เริ่มใหม่ตั้งแต่วันแรก?</h2><p>เงิน ดาว และตอนของลูกค้าประจำจะหายทั้งหมด มุมลับที่เจอแล้วยังอยู่</p>', [['เล่นต่อจากเดิม', null, true], ['เริ่มใหม่', () => { restart(); menu({ start, how, free, garage }); }]]); show('menu');
 }
 export function howto(then) {
-  const t = document.body.classList.contains('touch'), li = [t ? 'ปุ่มซ้ายเลี้ยว ปุ่มขวาบิดกับเบรก' : 'W หรือลูกศรขึ้นบิด, A D เลี้ยว, S เบรก, E รับงาน, Q ปัด', 'ตามลูกศรบนถนน แล้วจอดในวงสี เหลืองคือรับ ชมพูคือส่ง', 'มีคนซ้อนอยู่ ให้แตะเบรกเป็นจังหวะ เบรกค้างแล้วดาวลด', 'ไฟแดงต้องหยุด เลี้ยวซ้ายผ่านได้ มีทั้งกล้อง ด่าน และสายตรวจ', 'จุดเขียวพักและกินข้าว จุดส้มเติมน้ำมัน จุดม่วงซ่อมรถ ? คือมุมลับ', 'ฝนตกถนนลื่น เบรกแต่เนิ่นๆ เลี่ยงหลุมกับซอยน้ำท่วม'];
-  box(`<h2>วิธีเล่น</h2><ul class="how">${li.map(x => `<li>${x}</li>`).join('')}</ul>`, [['เข้าใจแล้ว', then, true]], 'wide');
+  const t = document.body.classList.contains('touch'), dot = (...c) => c.map(c => `<u style="--c:${c}"></u>`).join(''), ico = p => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;   // จุดสีตรงกับสีบนถนนและแผนที่ย่อ
+  const li = [[ico('M12 2l9 10h-5.500v10h-7V12H3z'), t ? 'ปุ่มซ้ายเลี้ยว ปุ่มขวาบิดกับเบรก' : 'W หรือลูกศรขึ้นบิด, A D เลี้ยว, S เบรก, E รับงาน, Q ปัด'], [dot('#ffc94a', '#f25c7a'), 'จอดในวงบนถนน เหลืองคือรับ ชมพูคือส่ง'], [ico('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM6 10h12v4H6z'), 'มีคนซ้อน แตะเบรกเป็นจังหวะ เบรกค้างแล้วดาวลด'], [dot('#ff3d38', '#33f280'), 'ไฟแดงต้องหยุด เลี้ยวซ้ายผ่านได้ มีทั้งกล้อง ด่าน และสายตรวจ'], [dot('#3fd6b0', '#ff9a4c', '#a58cff'), 'เขียวพักและกินข้าว ส้มเติมน้ำมัน ม่วงซ่อมรถ ส่วน ? คือมุมลับ'], [ico('M12 2c4 6 7 9 7 13a7 7 0 0 1-14 0c0-4 3-7 7-13z'), 'ฝนตกถนนลื่น เบรกแต่เนิ่นๆ เลี่ยงหลุมกับซอยน้ำท่วม']];
+  box(`<h2>วิธีเล่น</h2><ul class="how">${li.map(([i, x]) => `<li><i>${i}</i><span>${x}</span></li>`).join('')}</ul>`, [['เข้าใจแล้ว', then, true]], 'wide');
 }
 export function news(day, list, events, map, go, sky = '') {
   const el = $('news'), [a, ...rest] = list, item = (n, lead) => { const ev = events.includes(n), t = ev ? tags(n, map.zones, map.roads) : []; return `<article class="${lead ? 'lead' : ''}"><h${lead ? 1 : 2}>${esc(n.headline)}</h${lead ? 1 : 2}><p>${esc(n.body)}</p>${t.length ? `<ul>${t.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</article>`; };
-  el.innerHTML = `<div class="paper"><header><b>เช้านี้กรุงเทพ</b><span>${sky ? `<em>${esc(sky)}</em>` : ''}วันที่ ${day}</span></header>${item(a, true)}<div class="more">${rest.map(n => item(n)).join('')}</div><footer><button class="go" type="button">ออกกะ</button></footer></div>`; el.querySelector('.go').onclick = go; show('news');
+  el.innerHTML = `<div class="paper"><header><b>เช้านี้กรุงเทพ</b><span>${sky ? `<em>${esc(sky)}</em>` : ''}ฉบับวันที่ ${day}</span></header>${item(a, true)}<div class="more">${rest.map(n => item(n)).join('')}</div><footer><button class="go" type="button">ออกกะ</button></footer></div>`; el.querySelector('.go').onclick = go; show('news');
 }
 /* สมุดมุมลับ: ที่เจอแล้วบอกเรื่อง ที่ยังไม่เจอบอกคำใบ้ */
 export function book(back) {
   const el = $('book'), n = save.finds.length; el.innerHTML = `<div class="paper"><header><b>สมุดมุมลับ</b><span>${n}/${FINDS.length}</span></header><p class="lead">${n === FINDS.length ? 'เจอครบทั้งเมืองแล้ว หมวกทองเป็นของคุณ' : 'ขี่ช้าๆ เข้าไปใกล้แล้วจะเจอ ครบทุกที่ได้หมวกทอง'}</p><ul class="finds">${FINDS.map(f => save.finds.includes(f.id) ? `<li class="got"><b>${esc(f.name)}</b><span>${esc(f.text)}</span></li>` : `<li><b>?</b><span>${esc(f.hint)}</span></li>`).join('')}</ul><footer><button class="go" type="button">กลับ</button></footer></div>`; el.querySelector('.go').onclick = () => { snd.sfx('tap'); el.hidden = true; back(); }; show('book');
 }
 /* แต่งรถ: เห็นรถจริงหมุนอยู่ข้างแผง แตะแล้วเปลี่ยนทันที */
-const TABS = [['ทรง', ['body']], ['สี', ['paint', 'pattern', 'second']], ['ล้อ', ['rim']], ['ไฟ', ['glow']], ['คนขับ', ['hat', 'hatc', 'shirt']], ['อะไหล่', null]]; let tab = 0;
+const TABS = [['รถ', ['body', 'rim']], ['สี', ['paint', 'pattern', 'second']], ['ไฟ', ['glow']], ['คนขับ', ['hat', 'hatc', 'shirt']], ['อะไหล่', null]]; let tab = 0;
 export function garage({ set, pose, spin, try: wear, bought, done }) {
   const el = $('shop'), look = () => ({ ...STOCK, ...save.look }), tabs = TABS.filter(t => t[1] || !save.ending); let test = null; if (tab >= tabs.length) tab = 0;
   el.innerHTML = `<p class="turn">ลากที่รถเพื่อหมุนดู</p><div class="gar"><i class="kerb"></i><nav>${tabs.map(([t], i) => `<button type="button" data-tab="${i}">${t}</button>`).join('')}</nav><div class="opts"></div><footer><button type="button" class="rnd">สุ่มให้</button><button type="button" class="go">เสร็จแล้ว</button></footer></div>`; const box = el.querySelector('.opts'), pan = el.querySelector('.gar');
