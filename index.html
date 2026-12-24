@@ -28,20 +28,22 @@
 
 <div id="hud" hidden>
   <div id="shiftbar" class="kerb" role="img" aria-label="เวลาที่เหลือในกะ"><i></i></div>
-  <div id="me"><b id="cash">฿0</b><span id="rate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.600 7 .8-5.200 4.800 1.400 7L12 17.700 5.800 21.200l1.400-7L2 9.400l7-.8z"/></svg><b id="stars">4.5</b></span><span id="tire"><i><u></u></i><em id="tirew">สดชื่น</em></span><span id="fuel"><i><u></u></i><em id="fuelw">น้ำมัน</em></span></div>
-  <div id="nav" hidden><svg id="arrow" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l16 36-16-9-16 9z"/></svg><div><b id="navt"></b><span id="navs"></span><i id="load"><u></u></i></div></div>
+  <div id="me"><b id="cash">฿0</b><span id="rate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6.600 7 .8-5.200 4.800 1.400 7L12 17.700 5.800 21.200l1.400-7L2 9.400l7-.8z"/></svg><b id="stars">4.5</b></span><span id="tire"><i><u></u></i><em id="tirew">สดชื่น</em></span><span id="fuel"><i><u></u></i><em id="fuelw">น้ำมัน</em></span><span id="cond" hidden><i><u></u></i><em id="condw"></em></span></div>
+  <div id="nav" hidden><svg id="arrow" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4l16 36-16-9-16 9z"/></svg><div><b id="navt"></b><span id="navs"></span><em id="navr" hidden></em><i id="load"><u></u></i></div></div>
   <div id="right"><div id="clockrow"><b id="clock">14:00</b><button id="pause" type="button" aria-label="พักเกม"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg></button></div><div id="mapbox"><canvas id="map" width="240" height="240" aria-hidden="true"></canvas><button id="app" type="button" aria-pressed="true">รับงานอยู่</button><button id="toll" type="button" aria-pressed="false">เลี่ยงค่าผ่านทาง</button></div></div>
   <section id="offer" hidden aria-live="polite"></section>
   <div id="say" hidden><b></b><p></p></div>
+  <div id="dash" aria-hidden="true"><b id="kmh">0</b><span>กม./ชม.</span><i id="rpm"><u></u></i><em id="gr">1</em></div>
   <div id="toast" role="status"></div>
   <div id="pads"><div><button data-pad="l" type="button" aria-label="เลี้ยวซ้าย"><svg viewBox="0 0 24 24"><path d="M16 4L7 12l9 8z"/></svg></button><button data-pad="r" type="button" aria-label="เลี้ยวขวา"><svg viewBox="0 0 24 24"><path d="M8 4l9 8-9 8z"/></svg></button></div><div><button data-pad="b" type="button">เบรก</button><button data-pad="g" type="button">บิด</button></div></div>
 </div>
 
-<main id="menu" class="screen" hidden><div><h1>ขับรอด<br>กรุงเทพ</h1><p id="mline"></p><div class="pair"><button class="go" id="start" type="button"></button><button id="freeb" type="button">ขี่เล่น<small>ไม่จับเวลา</small></button></div><nav><button type="button" id="bookb"></button><button type="button" id="howb">วิธีเล่น</button><button type="button" id="mute"></button><button type="button" id="again" hidden>เริ่มใหม่ตั้งแต่วันแรก</button></nav></div><i class="kerb"></i></main>
+<main id="menu" class="screen" hidden><div><h1>ขับรอด<br>กรุงเทพ</h1><p id="mline"></p><div class="pair"><button class="go" id="start" type="button"></button><button id="freeb" type="button">ขี่เล่น<small>ไม่จับเวลา</small></button></div><nav><button type="button" id="bookb"></button><button type="button" id="shopb">แต่งรถ</button><button type="button" id="howb">วิธีเล่น</button><button type="button" id="mute"></button><button type="button" id="again" hidden>เริ่มใหม่ตั้งแต่วันแรก</button></nav></div><i class="kerb"></i></main>
 <section id="news" class="screen" hidden></section>
 <section id="sum" class="screen" hidden></section>
 <section id="end" class="screen" hidden></section>
 <section id="book" class="screen" hidden></section>
+<section id="shop" class="screen" hidden></section>
 <section id="box" class="screen" hidden role="dialog" aria-modal="true"></section>
 <noscript>เกมนี้ต้องเปิด JavaScript ในเบราว์เซอร์ก่อนจึงจะเล่นได้</noscript>
 <script type="module" src="/src/main.js"></script>

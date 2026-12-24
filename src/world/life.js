@@ -1,14 +1,16 @@
 /* ชีวิตในเมือง: คนเดินเท้า สายตรวจ ด่านตรวจ ปั๊มน้ำมัน และมุมลับ */
-import { THREE, GL, U, Kit, solid, mat, rgb, damp, wrap } from './core.js';
+import { THREE, GL, U, Kit, solid, city, mat, rgb, damp, wrap } from './core.js';
 import { makeBike } from './bike.js';
 import PLACES from '../data/places.json' with { type: 'json' };
+import { Surface } from '../game/surface.js';
+import { Weather } from '../game/weather.js';
 import FINDS from '../data/finds.json' with { type: 'json' };
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), SC = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), COL = new THREE.Color();
 /* จุดข้างถนน: out = ระยะเลยขอบถนน, หันหน้าเข้าหาถนน (หน้าคือ +z ของตัวเอง) */
 export function aside(roads, p, out) { const q = roads.spot(p), c = roads.at(q.e, q.s, 0), l = Math.hypot(q.x - c.x, q.z - c.z), ox = (q.x - c.x) / l, oz = (q.z - c.z) / l, r = q.e.w + out; return { x: c.x + ox * r, y: q.y, z: c.z + oz * r, yaw: Math.atan2(-ox, -oz) }; }
 const OUT = { puddle: -3.6, view: -1.2, mural: 4.6, garden: 3.4, bus: 2.6, band: 2.6 }, outOf = f => OUT[f.id] ?? 2.4;
 /* พื้นที่ที่ city.js ต้องเว้นไว้ไม่ให้ตึกทับ [x, z, รัศมี] */
-export const keepClear = roads => [...FINDS.filter(f => !['puddle', 'view'].includes(f.id)).map(f => { const a = aside(roads, f, f.id === 'mural' ? 3 : outOf(f) + .6); return [a.x, a.z, f.id === 'mural' ? 5 : 3.4]; }), ...PLACES.pumps.map(f => { const a = aside(roads, f, 5); return [a.x, a.z, 5.4]; })];
+export const keepClear = roads => [...FINDS.filter(f => !['puddle', 'view'].includes(f.id)).map(f => { const a = aside(roads, f, f.id === 'mural' ? 3 : outOf(f) + .6); return [a.x, a.z, f.id === 'mural' ? 5 : 3.4]; }), ...[...PLACES.pumps, ...PLACES.garages].map(f => { const a = aside(roads, f, 5); return [a.x, a.z, 5.4]; })];
 /* ปั้นของโดยใช้พิกัดของตัวมันเอง */
 class At { constructor(k, p) { this.k = k; Object.assign(this, p); this.c = Math.cos(p.yaw); this.s = Math.sin(p.yaw); } w(a, b) { return [this.x + a * this.c + b * this.s, this.z - a * this.s + b * this.c]; }
   box(a, y, b, w, h, d, col, o = {}) { const [x, z] = this.w(a, b); this.k.box(x, this.y + y, z, w, h, d, col, { ...o, yaw: this.yaw + (o.yaw || 0) }); return this; }
@@ -16,7 +18,7 @@ class At { constructor(k, p) { this.k = k; Object.assign(this, p); this.c = Math
   man(a, b, yaw, shirt, pants = '#39405c', { sit = 0, hat = '#3a2a30' } = {}) { const [x, z] = this.w(a, b), m = new At(this.k, { x, y: this.y, z, yaw: this.yaw + yaw }), h = sit ? .5 : .95; if (sit) m.box(0, .42, .25, .5, .22, .7, pants).box(0, 0, .55, .46, .45, .2, pants); else for (const s of [-1, 1]) m.box(s * .14, 0, 0, .22, h, .26, pants); m.box(0, h, 0, .6, .85, .36, shirt, { top: 1.08 }); for (const s of [-1, 1]) m.box(s * .4, h + .2, .06, .17, .6, .2, shirt); m.tube(0, h + .87, 0, .23, .34, '#d9a27a', { n: 8 }).tube(0, h + 1.13, 0, .27, .18, hat, { n: 8, top: .7 }); return this; } }
 
 /* ---- แผ่นข้อความ ---- */
-const TXT = [['ด่านตรวจ ลดความเร็ว', '#ffc94a', '#2a2d3e'], ['ปั๊มหยอดเหรียญ', '#f07a4a', '#ffffff'], ['ระวังหมาดุ', '#f4f5f8', '#d8463f'], ['สาย 999', '#2f4bd8', '#ffffff'], ['คีบติดทุกครั้ง', '#f25c7a', '#ffffff'], ['ซ่อมรถ ไม่ซ่อมใจ', '#1f7a64', '#ffffff']];
+const TXT = [['ด่านตรวจ ลดความเร็ว', '#ffc94a', '#2a2d3e'], ['ปั๊มหยอดเหรียญ', '#f07a4a', '#ffffff'], ['ระวังหมาดุ', '#f4f5f8', '#d8463f'], ['สาย 999', '#2f4bd8', '#ffffff'], ['คีบติดทุกครั้ง', '#f25c7a', '#ffffff'], ['ซ่อมรถ ไม่ซ่อมใจ', '#1f7a64', '#ffffff'], ['อู่ซ่อมมอไซค์', '#6a4fc0', '#ffffff']];
 function boards(list) {   // [แผ่นที่, จุด, a, y, b, กว้าง, สูง, หันเพิ่ม]
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128 * TXT.length; const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4;
   const paint = () => { const g = cv.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; TXT.forEach(([t, bg, fg], i) => { g.fillStyle = bg; g.fillRect(0, i * 128, 512, 128); g.fillStyle = fg; let s = 84; do g.font = `700 ${s -= 4}px "Noto Sans Thai"`; while (g.measureText(t).width > 470); g.fillText(t, 256, i * 128 + 70); }); tex.needsUpdate = true; }; paint(); document.fonts.load('700 40px "Noto Sans Thai"', 'ก').then(paint);
@@ -51,13 +53,23 @@ const MODEL = {
   bus(t) { t.box(0, 0, -.8, 4.2, .1, 1.8, '#9aa0b4').box(0, 2.7, -.6, 4.6, .16, 2.2, '#2f4bd8').box(0, .5, -1.5, 4.2, 1.8, .08, '#bfe4ff').box(-.5, .1, -.9, 2.6, .45, .6, '#b98a5a').man(-.9, -.8, 0, '#a9d2c4', '#6a5a4a', { sit: 1, hat: '#f4f5f8' }); for (const s of [-2, 2]) t.tube(s, 0, .1, .07, 2.7, '#e4e6ee', { n: 4 }); t.tube(2.9, 0, .4, .07, 3.2, '#8d8f99', { n: 4 }); }
 };
 const pump = t => { t.box(0, 0, 0, 6.4, .2, 4.4, '#9aa0b4').box(0, 4, 0, 7, .5, 5, '#f07a4a', { roof: '#ff9a6c' }).box(0, 3.94, 0, 6, .06, 4, '#fff3cc', { k: 2 }); for (const s of [-1, 1]) t.tube(s * 2.9, .2, -1.6, .13, 3.8, '#e4e6ee', { n: 5 }).tube(s * 1.2, .2, .6, .34, .3, '#5c5e6a', { n: 7 }).box(s * 1.2, .5, .6, .8, 1.7, .6, '#f4f5f8').box(s * 1.2, 1.5, .92, .56, .5, .04, '#bff0d0', { k: 2 }).box(s * 1.65, 1.1, .6, .1, .5, .3, '#2a2d3e').tube(s * 1.2, 2.2, .6, .3, .9, '#ffb060', { n: 8, k: 2 }); t.man(2.4, .9, 0, '#f07a4a', '#2a2d3e', { hat: '#f07a4a' }); };
+const shed = t => { t.box(0, 0, 0, 6.4, .2, 4.4, '#8d93a8').box(0, .2, -2, 6.4, 3.4, .2, '#7d86a3').box(-3.1, .2, -.4, .2, 3.4, 3.2, '#8f98b5').box(3.1, .2, -.4, .2, 3.4, 3.2, '#8f98b5').box(0, 3.6, 0, 7, .5, 5, '#6a4fc0', { roof: '#8a70dd' }).box(0, 3.54, 0, 6, .06, 4, '#fff3cc', { k: 2 });
+  t.box(-2.2, .2, -1.4, 1.5, .9, .7, '#d8463f').box(-2.2, 1.1, -1.4, 1.6, .06, .8, '#c4c9d8'); for (let i = 0; i < 4; i++) t.tube(2.3, .2 + i * .26, -1.2, .5, .24, '#2a2d3e', { n: 10 }); for (let i = 0; i < 5; i++) t.box(-1 + i * .5, 2 + (i % 2) * .3, -1.86, .1, .5, .06, '#ffc94a');
+  for (const s of [-.8, .8]) t.tube(s * 1, .95, .3, .4, .2, '#2a2d3e', { n: 10 }); t.box(0, .2, .3, 1.2, .7, .5, '#5c5e6a').box(0, .95, .3, 1.5, .4, .36, '#3aa58f').box(.1, 1.35, .3, .9, .14, .4, '#2a2d3e').man(1.5, 1.2, -2.2, '#6a4fc0', '#2a2d3e', { sit: 1, hat: '#ffc94a' }); };
 
 /* ของที่อยู่กับที่ สร้างครั้งเดียวพร้อมเมือง */
 export function buildPlaces(roads) {
   const group = new THREE.Group(), k = new Kit(), glow = new Kit(), signs = []; let wall = null;
   for (const f of FINDS) { const p = aside(roads, f, outOf(f)), t = new At(k, p); MODEL[f.id](t); if (f.id === 'mural') wall = p; if (f.id === 'dog') signs.push([2, p, 1.2, 1.3, .1, 1.5, .5]); if (f.id === 'bus') signs.push([3, p, 2.9, 2.6, .5, 1.5, .55]); if (f.id === 'claw') signs.push([4, p, 0, 2.28, .67, 1.4, .5]); if (f.id === 'mech') signs.push([5, p, 0, 2.7, 1.22, 3.2, .7]); if (!['puddle', 'view'].includes(f.id)) glow.flat(p.x, .27, p.z, 9, 9, '#ffd9b0'); }
   for (const f of PLACES.pumps) { const p = aside(roads, f, 4.6); pump(new At(k, p)); signs.push([1, p, 0, 3.98, 2.53, 5, .56]); glow.flat(p.x, .28, p.z, 17, 17, '#ffd2a0'); }
-  const g = glow.mesh(mat(GL.glowV, GL.glowF, { uAmt: { value: 0 } }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.renderOrder = 2; group.add(k.mesh(solid), boards(signs), mural(wall), g); return { group, tick() { g.material.uniforms.uAmt.value = U.uNight.value * .5; g.visible = U.uNight.value > .02; } };
+  for (const f of PLACES.garages) { const p = aside(roads, f, 4.6); shed(new At(k, p)); signs.push([6, p, 0, 3.58, 2.53, 5, .56]); glow.flat(p.x, .28, p.z, 17, 17, '#d8ccff'); }
+  /* หลุม กิ่งไม้ปักหลุม และลูกระนาด */
+  const S = new Surface(roads), disc = (x, z, r, y, col, wob) => { col = rgb(col); const R = i => r * (1 + Math.sin(i * 2.3 + wob) * .16); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832, b = (i + 1) / 10 * 6.2832, q = (i + 1) % 10; k.quad([x, y, z], [x + Math.cos(a) * R(i), y, z - Math.sin(a) * R(i)], [x + Math.cos(b) * R(q), y, z - Math.sin(b) * R(q)], [x, y, z], [0, 1, 0], col); } };
+  S.holes.forEach((h, i) => { disc(h.x, h.z, h.r * 1.35, .215, '#7d7a78', i); disc(h.x, h.z, h.r, .222, '#23242e', i); disc(h.x + .1, h.z - .1, h.r * .55, .228, '#3a4356', i + 2); if (h.branch) { k.tube(h.x, .2, h.z, .05, 1.5, '#7a5a48', { n: 4 }); for (const [a, y, s] of [[.16, .9, .3], [-.18, 1.2, .34], [.05, 1.5, .3]]) k.tube(h.x + a, y, h.z + a, s, .42, '#6aa04a', { n: 6, top: .3 }); k.box(h.x, .72, h.z, .34, .16, .16, '#ff4a5c', { k: 2 }); } });
+  for (const u of S.humps) for (let i = 0, w = u.e.w * 2, n = 8; i < n; i++) { const q = roads.at(u.e, u.s, -w / 2 + (i + .5) * w / n); k.box(q.x, .15, q.z, w / n, .13, .9, i % 2 ? '#ffc94a' : '#2a2d3e', { yaw: Math.atan2(u.e.dx, u.e.dz), top: .8 }); }
+  /* น้ำขัง: แผ่นน้ำค่อยๆ สูงขึ้นตามฝน */
+  const wk = new Kit(); for (const p of new Weather(roads).pools) { const q = roads.at(p.e, p.s, 0); wk.flat(q.x, 0, q.z, p.e.w * 2 + 2.6, p.half * 2, '#ffffff', { yaw: Math.atan2(p.e.dx, p.e.dz) }); } const flood = wk.mesh(mat(GL.glowV, GL.floodF, { uAmt: { value: 0 } }, { transparent: true, depthWrite: false })); flood.renderOrder = 1; flood.visible = false; group.add(flood);
+  const g = glow.mesh(mat(GL.glowV, GL.glowF, { uAmt: { value: 0 } }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.renderOrder = 2; group.add(k.mesh(city), boards(signs), mural(wall), g); return { group, tick(level = 0) { flood.visible = level > .02; flood.material.uniforms.uAmt.value = Math.min(1, level * 1.6) * .86; flood.position.y = .17 + level * .16; g.material.uniforms.uAmt.value = U.uNight.value * .5; g.visible = U.uNight.value > .02; } };
 }
 
 /* ของที่ขยับ สร้างใหม่ทุกกะ */

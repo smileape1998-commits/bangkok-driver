@@ -59,7 +59,7 @@ void main() { float a = vU.y < 0. ? step(.72, -vU.y) * (.6 + .4 * sin(uT * 4.)) 
 export const rainV = `
 attribute vec4 aR; uniform float uT; uniform vec3 uAt; varying float vA;
 void main() { float h = 30., y = mod(aR.y - uT * (34. + aR.w * 10.), h); vec3 p = vec3(mod(aR.x - uAt.x, 60.) - 30. + uAt.x, y + position.y * 1.5, mod(aR.z - uAt.z, 60.) - 30. + uAt.z); p.x += position.y * .12; vA = .5 - position.y * .3; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`;
-export const rainF = `precision mediump float; varying float vA; void main() { gl_FragColor = vec4(.82, .9, 1., vA * .7); }`;
+export const rainF = `precision mediump float; varying float vA; uniform float uAmt; void main() { gl_FragColor = vec4(.82, .9, 1., vA * .7 * uAmt); }`;
 export const signV = `attribute vec2 aU; varying vec2 vU; varying float vZ; varying vec3 vW; void main() { vU = aU; vW = position; vec4 p = viewMatrix * vec4(position, 1.); vZ = -p.z; gl_Position = projectionMatrix * p; }`;
 export const signF = `
 precision highp float; uniform sampler2D uMap; uniform float uNight, uNear, uFar, uCutZ; uniform vec3 uFog, uSky; uniform vec4 uCut; varying vec2 vU; varying float vZ; varying vec3 vW;
@@ -80,5 +80,7 @@ void main() {
   if (d.y < top && fract(a) < .55 + .45 * h2(vec2(id, 9.))) { c = mix(uFog, uZen, .22 + .12 * r); c += step(.72, h2(vec2(floor(a * 7.), floor(d.y * 210.)))) * uNight * vec3(.35, .28, .16); }
   gl_FragColor = vec4(c, 1.);
 }`;
+/* น้ำขังในซอย: สะท้อนฟ้า มีริ้วคลื่น ขอบจางเข้าถนน */
+export const floodF = `precision highp float; uniform float uT, uAmt; uniform vec3 uFog, uZen; varying vec2 vU; varying vec3 vC; varying float vZ; void main() { float r = sin(vU.y * 60. + uT * 2.2 + 2.6 * sin(vU.x * 3.1 + uT * .5) + 1.7 * sin(vU.y * 13. - uT * .7)), e = smoothstep(1., .72, abs(vU.y) + r * .03) * smoothstep(1., .9, abs(vU.x)); vec3 c = mix(mix(uFog, uZen, .5) * .82, vec3(.34, .31, .25), .3) * (.96 + .07 * r) + smoothstep(.86, 1., r) * smoothstep(.2, .9, sin(vU.x * 7. + vU.y * 21. - uT)) * .14; gl_FragColor = vec4(c, e * uAmt * (1. - smoothstep(120., 200., vZ))); }`;
 /* แสงไซเรนบนพื้น สลับแดงน้ำเงิน */
 export const siren = `precision mediump float; uniform float uT; varying vec2 vU; void main() { float a = 1. - smoothstep(0., 1., length(vU)); gl_FragColor = vec4(mix(vec3(1., .16, .16), vec3(.2, .36, 1.), step(.5, fract(uT * 2.5))), a * a * .8); }`;

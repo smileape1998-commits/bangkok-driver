@@ -35,6 +35,8 @@ export function buildCity(roads) {
   for (const e of low) if (e.kind === 'main') ribbon(e.a.x, e.a.z, e.b.x, e.b.z, e.w * 2, .18, ROAD, 3);
   for (const n of nodes) if (n.adj.some(e => e.kind === 'main')) disc(n.x, n.z, 7, .18, ROAD, 3);
   for (const e of low) if (e.kind === 'main') { const big = n => n.adj.filter(q => q.kind === 'main').length > 2, a = big(e.a) ? 13 : 2, b = big(e.b) ? 13 : 2; for (let s = a; s < e.len - b - 2; s += 7) for (const o of [-3.6, 3.6]) { const q = roads.at(e, s + 1.4, o); G.flat(q.x, .21, q.z, .18, 2.8, LINE, { yaw: Math.atan2(e.dx, e.dz) }); } for (const o of [-.16, .16]) { const p = roads.at(e, a, o), q = roads.at(e, e.len - b, o); if (e.len > a + b) ribbon(p.x, p.z, q.x, q.z, .14, .21, YEL); } for (const [n, s] of [[e.a, 10], [e.b, e.len - 10]]) if (big(n) && e.len > 40) for (let i = -5; i <= 5; i++) { const q = roads.at(e, s, i * 1.25); G.flat(q.x, .21, q.z, .62, 2.6, LINE, { yaw: Math.atan2(e.dx, e.dz) }); } }
+  /* ช่องจอดมอไซค์หน้าเส้นหยุด */
+  for (const e of low) if (e.kind === 'main' && e.len > 44) for (const [n, s, o] of [[e.a, 13.7, 3.6], [e.b, e.len - 13.7, -3.6]]) if (n.adj.filter(q => q.kind === 'main').length > 2) { const yaw = Math.atan2(e.dx, e.dz), q = roads.at(e, s, o), t = roads.at(e, s + (n === e.a ? 1.9 : -1.9), o); G.flat(q.x, .205, q.z, 6.5, 3.4, '#a8483f', { yaw, k: 3 }); G.flat(t.x, .212, t.z, 6.7, .36, LINE, { yaw }); for (const d of [-1.7, 1.7]) { const m = roads.at(e, s, o + d); G.flat(m.x, .213, m.z, .34, 1.7, LINE, { yaw }); G.flat(m.x, .213, m.z, 1, .3, LINE, { yaw }); } }
   group.add(G.mesh(solid));
 
   /* ---- ตึกและของข้างทาง แบ่งเป็นช่องตาราง ให้ตัดส่วนที่อยู่นอกจอได้ ---- */
