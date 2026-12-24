@@ -1,0 +1,25 @@
+/* วาดรถในถนนและไฟแดง: รถแบบเดียวกันวาดครั้งเดียว */
+import { THREE, GL, Kit, solid, mat, rgb } from './core.js';
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), PO = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1), SC = new THREE.Vector3(), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), COL = new THREE.Color();
+const GL_ = '#4a5b78', DK = '#2a2d3e';
+const wheels = (k, x, z, r = .42) => { for (const a of [-x, x]) for (const b of [-z, z]) k.tube(a, r, b, r, .26, DK, { n: 8, side: true }); }, lamps = (k, w, l, y) => { for (const s of [-1, 1]) { k.box(s * w * .36, y, -l / 2 - .02, .4, .2, .08, '#fff6dc', { k: 4 }); k.box(s * w * .38, y, l / 2 + .02, .36, .2, .08, '#ff3f3f', { k: 6 }); } };
+const make = {
+  sedan(k) { k.box(0, .4, 0, 2.1, .72, 4.9, '#ffffff', { k: 5 }); k.box(0, 1.12, .25, 1.8, .7, 2.6, GL_, { top: .82, roof: '#ffffff', rk: 5 }); wheels(k, .98, 1.5); lamps(k, 2.1, 4.9, .74); },
+  taxi(k) { make.sedan(k); k.box(0, 1.82, .1, .8, .26, .3, '#ffe9a0', { k: 4 }); k.box(0, .62, 0, 2.14, .16, 3.4, '#ffffff'); },
+  pickup(k) { k.box(0, .5, 0, 2.2, .74, 5.7, '#ffffff', { k: 5 }); k.box(0, 1.24, -.7, 1.9, .76, 1.9, GL_, { top: .84, roof: '#ffffff', rk: 5 }); for (const s of [-1, 1]) k.box(s * 1, 1.24, 1.6, .16, .4, 2.4, '#ffffff', { k: 5 }); k.box(0, 1.24, 1.6, 1.7, .5, 1.9, '#c9a56a'); wheels(k, 1.02, 1.8, .46); lamps(k, 2.2, 5.7, .86); },
+  tuktuk(k) { k.box(0, .4, .5, 1.6, .7, 2.2, '#ffffff', { k: 5 }); k.box(0, .4, -1.1, 1, .8, 1.1, '#ffffff', { k: 5, top: .8 }); for (const x of [-.7, .7]) for (const z of [-.7, 1.4]) k.box(x, 1.1, z, .08, 1, .08, '#e4e6ee'); k.box(0, 2.05, .35, 1.75, .16, 2.7, '#ffc94a', { roof: '#ffd676' }); k.box(0, 1.1, 1.2, 1.4, .5, .2, '#d8463f'); k.box(0, 1.15, -.5, .5, .6, .4, '#39405c'); wheels(k, .74, 1, .36); k.box(0, .9, -1.68, .34, .26, .08, '#fff6dc', { k: 4 }); for (const s of [-1, 1]) k.box(s * .55, .7, 1.62, .24, .16, .06, '#ff3f3f', { k: 6 }); },
+  bus(k) { k.box(0, .5, 0, 2.7, 1, 9.8, '#ffffff', { k: 5 }); k.box(0, 1.5, 0, 2.66, 1, 9.7, GL_); k.box(0, 2.5, 0, 2.7, .4, 9.8, '#f4f5f8'); for (let z = -3.6; z < 4.6; z += 1.8) k.box(0, 1.5, z, 2.72, 1, .16, '#f4f5f8'); k.box(0, 2.9, 2, 1.6, .3, 2, '#b8bdcc'); wheels(k, 1.25, 3.2, .52); lamps(k, 2.7, 9.8, .8); }
+};
+const TINT = { taxi: ['#f07ab0', '#45b56b', '#ffb53a', '#5aa9e8'], sedan: ['#f4f5f8', '#aab2c4', '#3c4258', '#c9444a', '#6b8fc0'], tuktuk: ['#2f6fd8', '#3a9f6a', '#8a4fd0'], pickup: ['#e8eaf0', '#6a7488', '#a33d3d', '#3f7a6a'], bus: ['#e8604a', '#4a8fd8', '#e8a03a'] };
+export function makeTraffic(cars, roads) {
+  const group = new THREE.Group(), sets = {}; for (const kind of Object.keys(make)) { const list = cars.list.filter(c => c.kind === kind), k = new Kit(); make[kind](k); const m = new THREE.InstancedMesh(k.geo(), solid, list.length); m.frustumCulled = false; list.forEach((c, i) => { const t = TINT[kind]; m.setColorAt(i, COL.setRGB(...rgb(t[c.i % t.length]))); }); sets[kind] = { m, list }; group.add(m); }
+  const sh = new Kit(); sh.flat(0, 0, 0, 2, 2, '#10121f'); const shadow = new THREE.InstancedMesh(sh.geo(), mat(GL.glowV, GL.glowF, { uAmt: { value: .85 } }, { transparent: true, depthWrite: false }), cars.list.length + 1); shadow.frustumCulled = false; shadow.renderOrder = 1; group.add(shadow);
+  /* ไฟจราจร: ดวงกลมบนเสาข้างเส้นหยุด */
+  const poles = [], pk = new Kit(); for (const n of Object.values(roads.nodes)) { const E = n.adj.filter(e => e.kind === 'main'); if (E.length < 3) continue; for (const e of E) { const at = e.a === n, q = roads.at(e, at ? 12.5 : e.len - 12.5, (at ? 1 : -1) * (e.w + 1.2)); if (roads.edges.some(o => o !== e && o.kind !== 'fly' && roads.near(o, q.x, q.z).d < o.w + .3)) continue; pk.tube(q.x, 0, q.z, .14, 4.4, '#565c70', { n: 5 }); pk.box(q.x, 3.5, q.z, .8, 1.1, .8, DK); poles.push({ n, e, q }); } } group.add(pk.mesh(solid));
+  const bk = new Kit(); bk.box(0, 0, 0, .86, .5, .86, '#ffffff', { k: 7, roof: '#ffffff', rk: 7 }); const bulbs = new THREE.InstancedMesh(bk.geo(), solid, poles.length); bulbs.frustumCulled = false; poles.forEach((p, i) => { M.makeTranslation(p.q.x, 3.9, p.q.z); bulbs.setMatrixAt(i, M); bulbs.setColorAt(i, COL.setRGB(1, .2, .2)); }); group.add(bulbs); let state = '';
+  return { group, tick(cars, b, by) {
+    for (const { m, list } of Object.values(sets)) { list.forEach((c, i) => { if (!c.on) return m.setMatrixAt(i, HIDE); m.setMatrixAt(i, M.compose(PO.set(c.x, .18, c.z), Q.setFromAxisAngle(UP, c.yaw), ONE)); }); m.instanceMatrix.needsUpdate = true; }
+    cars.list.forEach((c, i) => shadow.setMatrixAt(i, c.on ? M.compose(PO.set(c.x, .24, c.z), Q.setFromAxisAngle(UP, c.yaw), SC.set(c.wid * .85, 1, c.len * .72)) : HIDE)); shadow.setMatrixAt(cars.list.length, M.compose(PO.set(b.x, by + .26, b.z), Q.setFromAxisAngle(UP, b.yaw), SC.set(.95, 1, 1.9))); shadow.instanceMatrix.needsUpdate = true;
+    const L = poles.map(p => cars.light(p.n, p.e)), s = L.join(''); if (s !== state) { state = s; L.forEach((v, i) => bulbs.setColorAt(i, v === 'g' ? COL.setRGB(.2, .95, .5) : COL.setRGB(1, .24, .22))); bulbs.instanceColor.needsUpdate = true; }
+  } };
+}

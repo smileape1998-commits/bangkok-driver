@@ -1,0 +1,38 @@
+[
+  {
+    "id": "rain", "minDay": 2, "zone": null, "hours": null,
+    "headline": "ฟ้ารั่ว! ฝนถล่มกรุงทั้งวัน",
+    "body": "กรมลมฟ้าสมมติบอกให้พกร่ม คนทั้งเมืองเลยตัดสินใจสั่งข้าวแทน",
+    "effects": { "speed": 0.8, "foodJobs": 2.2, "pay": 1.35, "rain": true }
+  },
+  {
+    "id": "rush", "minDay": 2, "zone": null, "hours": [16.5, 19.5],
+    "headline": "รถติดหนึบ! เลิกงานพร้อมกันทั้งเมือง",
+    "body": "ช่วงสี่โมงครึ่งถึงหนึ่งทุ่มครึ่ง ถนนใหญ่จะแน่นเป็นพิเศษ ใครรู้ซอยลัดได้เปรียบ",
+    "effects": { "traffic": 1.7, "carSpeed": 0.45, "personJobs": 1.5, "pay": 1.15 }
+  },
+  {
+    "id": "concert", "minDay": 3, "zone": "siam", "hours": [19, 22],
+    "headline": "ด้อมแตก! คอนเสิร์ตวงมะม่วงดองคืนนี้",
+    "body": "ลานกลางเมืองย่านสยามเลิกราวหนึ่งทุ่ม แฟนเพลงหลายพันคนจะหารถกลับบ้านพร้อมกัน",
+    "effects": { "personJobs": 4, "zoneFrom": 0.85, "pay": 1.4, "offerGap": 0.6 }
+  },
+  {
+    "id": "roadclosed", "minDay": 2, "zone": "siam", "hours": null,
+    "headline": "ปิดถนน! ขุดท่อรอบที่สามของปี",
+    "body": "ถนนสยามต่อสุขุมวิทปิดทั้งวัน ป้ายบอกว่าขออภัยในความไม่สะดวก เหมือนสองรอบก่อน",
+    "effects": { "closed": ["siam-sukhumvit"] }
+  },
+  {
+    "id": "newshop", "minDay": 1, "zone": "yaowarat", "hours": null,
+    "headline": "คิวยาวสามซอย! ก๋วยเตี๋ยวเจ๊หงส์เปิดใหม่",
+    "body": "ชามละเท่าเดิมแต่ต้องรอนานขึ้น คนสั่งให้ไรเดอร์ไปยืนรอแทน ค่าจ้างเลยดีหน่อย",
+    "effects": { "foodJobs": 1.6, "shop": "hong", "shopWeight": 5, "queue": 3, "shopPay": 1.4 }
+  },
+  {
+    "id": "commission", "minDay": 4, "zone": null, "hours": null,
+    "headline": "ไรเดอร์อึ้ง! แอปไปด้วยขึ้นค่าคอม",
+    "body": "บริษัทแจ้งว่าปรับเพื่อพัฒนาประสบการณ์ของทุกคน โดยเฉพาะประสบการณ์ของบริษัท",
+    "effects": { "commission": 0.3 }
+  }
+]

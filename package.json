@@ -1,0 +1,21 @@
+{
+  "name": "bangkok-driver",
+  "version": "0.1.0",
+  "description": "ขับรอดกรุงเทพ เกม 3D บนเว็บ",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node test/rules.mjs"
+  },
+  "dependencies": {
+    "@fontsource/chakra-petch": "^5.3.1",
+    "@fontsource/noto-sans-thai": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

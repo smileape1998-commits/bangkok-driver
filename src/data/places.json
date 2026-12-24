@@ -1,0 +1,35 @@
+{
+  "spots": [
+    { "id": "hong", "name": "ก๋วยเตี๋ยวเจ๊หงส์", "kind": "food", "road": "yaowarat", "t": 0.3, "side": -1 },
+    { "id": "pla", "name": "ปลาหมึกย่างเฮียเปี๊ยก", "kind": "food", "road": "yaowarat", "t": 0.72, "side": 1 },
+    { "id": "khanom", "name": "ขนมครกป้าติ๋ม", "kind": "food", "road": "talad", "t": 0.42, "side": -1 },
+    { "id": "gold", "name": "ร้านทองแท้แน่นะ", "kind": "home", "road": "yaowarat", "t": 0.14, "side": 1 },
+    { "id": "hostel", "name": "โฮสเทลฝรั่งหลง", "kind": "home", "road": "soi-tiam", "t": 0.5, "side": 1 },
+    { "id": "herb", "name": "ร้านสมุนไพรลุงสิงห์", "kind": "home", "road": "soi-samunprai", "t": 0.3, "side": -1 },
+    { "id": "pier", "name": "ท่าเรือคลองใส", "kind": "home", "road": "khlong-w", "t": 0.55, "side": 1 },
+    { "id": "cha", "name": "ชานมไข่มุกคิวแตก", "kind": "food", "road": "siam", "t": 0.62, "side": -1 },
+    { "id": "krapao", "name": "กะเพราไข่ดาวไม่สุก", "kind": "food", "road": "siam-w", "t": 0.72, "side": 1 },
+    { "id": "mall", "name": "ห้างแอร์เย็นเจี๊ยบ", "kind": "home", "road": "siam", "t": 0.2, "side": -1 },
+    { "id": "tutor", "name": "ตึกติวเตอร์พี่เก่ง", "kind": "home", "road": "soi-tiw", "t": 0.35, "side": 1 },
+    { "id": "cat", "name": "คาเฟ่แมวไม่สนใจ", "kind": "home", "road": "soi-maew", "t": 0.5, "side": 1 },
+    { "id": "hall", "name": "ลานคอนเสิร์ตกลางเมือง", "kind": "home", "road": "siam-m", "t": 0.25, "side": 1 },
+    { "id": "campus", "name": "มหาวิทยาลัยแถวนี้", "kind": "home", "road": "south-w", "t": 0.55, "side": 1 },
+    { "id": "moo", "name": "หมูปิ้งหน้าออฟฟิศ", "kind": "food", "road": "sukhumvit", "t": 0.33, "side": -1 },
+    { "id": "sushi", "name": "ซูชิคำละสิบ", "kind": "food", "road": "suk-m", "t": 0.3, "side": 1 },
+    { "id": "burger", "name": "เบอร์เกอร์ชิ้นใหญ่เกินไป", "kind": "food", "road": "south-e", "t": 0.62, "side": -1 },
+    { "id": "office", "name": "ตึกออฟฟิศลิฟต์ช้า", "kind": "home", "road": "suk-w", "t": 0.3, "side": 1 },
+    { "id": "condo", "name": "คอนโดวิวคอนโด", "kind": "home", "road": "soi-condo", "t": 0.5, "side": 1 },
+    { "id": "gym", "name": "ฟิตเนสสมัครแล้วไม่ไป", "kind": "home", "road": "soi-lud", "t": 0.25, "side": -1 },
+    { "id": "hospital", "name": "โรงพยาบาลรอคิว", "kind": "home", "road": "suk-e", "t": 0.3, "side": -1 },
+    { "id": "mansion", "name": "แมนชั่นลิฟต์เสีย", "kind": "home", "road": "soi-ma", "t": 0.3, "side": 1 }
+  ],
+  "rest": [
+    { "id": "r-yao", "name": "ศาลาริมคลอง", "road": "yao-siam", "t": 0.16, "side": 1 },
+    { "id": "r-herb", "name": "รถเข็นโอเลี้ยงลุงชัย", "road": "khlong-w", "t": 0.25, "side": -1 },
+    { "id": "r-siam", "name": "วินมอไซค์ใต้ต้นไม้", "road": "siam-e", "t": 0.75, "side": 1 },
+    { "id": "r-north", "name": "กาแฟรถเข็นพี่จิ๋ว", "road": "north-w", "t": 0.62, "side": -1 },
+    { "id": "r-suk", "name": "ม้านั่งหน้าร้านสะดวกซื้อ", "road": "sukhumvit", "t": 0.72, "side": -1 },
+    { "id": "r-south", "name": "เต็นท์ข้าวแกงมีพัดลม", "road": "south-e", "t": 0.3, "side": 1 }
+  ],
+  "signs": ["ก๋วยเตี๋ยวเจ๊หงส์", "ทองแท้แน่นะ", "ซ่อมมือถือ", "นวดแผนไทย", "ข้าวมันไก่", "ร้านขายยา", "ตัดผมชาย", "ห้องว่าง", "หมูปิ้ง 10 บาท", "ชานมคิวแตก", "ซักรีด", "ติวเข้ม", "คลินิกฟันสวย", "กาแฟโบราณ", "ราดหน้ายอดผัก", "ปะยาง 24 ชม."]
+}
