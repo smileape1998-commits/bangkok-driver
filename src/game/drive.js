@@ -11,7 +11,7 @@ export function drive(b, input, env, roads, dt) {
   if (input.brake) {
     b.hold += dt; const k = Math.min(1, b.hold / CFG.brakeRamp), f = CFG.brakeSoft + (CFG.brakeHard - CFG.brakeSoft) * k * k;
     if (b.v > .3) { hard = f > 19 && b.v > 6; b.v = Math.max(0, b.v - f * dt); if (!b.v) b.stopped = true; } else if (!b.stopped) b.v = Math.max(-4, b.v - 5 * dt);
-  } else { b.hold = 0; b.stopped = false; if (input.gas && b.v < max) b.v = Math.min(max, b.v + CFG.accel * (1 - .45 * Math.max(0, b.v) / max) * dt); else b.v -= Math.sign(b.v) * Math.min(Math.abs(b.v), (b.v > max ? 9 : CFG.coast) * dt); }
+  } else { b.hold = 0; b.stopped = false; if (input.gas && b.v < max) b.v = Math.min(max, b.v + CFG.accel * (env.accel || 1) * (1 - .45 * Math.max(0, b.v) / max) * dt); else b.v -= Math.sign(b.v) * Math.min(Math.abs(b.v), (b.v > max ? 9 : CFG.coast) * dt); }
   const sp = Math.abs(b.v); b.yaw += b.steer * 2.25 * Math.min(1, sp / 5) * (1 - .4 * Math.min(1, sp / 29)) * Math.sign(b.v || 1) * dt;
   if (b.e && !input.steer && b.v > 4) {   // ช่วยประคองให้ตรงตามถนนเมื่อปล่อยมือ
     const r = Math.atan2(-b.e.dx, -b.e.dz), d = [wrap(r - b.yaw), wrap(r + Math.PI - b.yaw)].sort((p, q) => Math.abs(p) - Math.abs(q))[0]; if (Math.abs(d) < .6) b.yaw += d * 1.8 * dt * (1 - tired * .7);

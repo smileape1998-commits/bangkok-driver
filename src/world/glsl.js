@@ -62,3 +62,19 @@ export const signV = `attribute vec2 aU; varying vec2 vU; varying float vZ; vary
 export const signF = `
 precision highp float; uniform sampler2D uMap; uniform float uNight, uNear, uFar, uCutZ; uniform vec3 uFog, uSky; uniform vec4 uCut; varying vec2 vU; varying float vZ; varying vec3 vW;
 void main() { if (vZ < uCutZ && length((gl_FragCoord.xy - uCut.xy) / uCut.z) < .95) discard; vec3 c = texture2D(uMap, vU).rgb; c *= mix(uSky + .35, vec3(1.12), uNight); gl_FragColor = vec4(mix(c, uFog, smoothstep(uNear, uFar, vZ)), 1.); }`;
+/* ท้องฟ้า: ไล่สี เมฆ แสงอาทิตย์ ดาว และเงาตึกไกลๆ ที่ขอบฟ้า วาดหลังเมืองจึงเสียแรงเฉพาะส่วนที่เห็นฟ้า */
+export const skyV = `uniform mat4 uInv; varying vec3 vD; void main() { vec4 p = uInv * vec4(position.xy, 1., 1.); vD = p.xyz / p.w - cameraPosition; gl_Position = vec4(position.xy, 1., 1.); }`;
+export const skyF = `
+precision highp float; uniform vec3 uFog, uZen, uDir, uSun; uniform float uNight, uWet, uT; varying vec3 vD;
+float h2(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.), f.x), f.y); }
+void main() {
+  vec3 d = normalize(vD); float y = max(0., d.y); vec3 c = mix(uFog, uZen, smoothstep(0., .6, y) * (1. - uWet * .6));
+  float s = max(0., dot(d, uDir)); c += uSun * (pow(s, 260.) * 2.2 + pow(s, 12.) * .35) * (1. - uNight) * (1. - uWet);
+  vec2 q = d.xz / (y + .22) * 1.5 + uT * .006; float cl = vn(q) * .6 + vn(q * 2.7) * .3 + vn(q * 6.1) * .1; cl = smoothstep(.52 - uWet * .3, .78, cl) * smoothstep(.02, .2, y);
+  c = mix(c, mix(vec3(1., .99, .97), uFog * 1.12, .25 + .7 * uNight + .2 * uWet), cl * (.75 - .45 * uNight));
+  c += step(.9975, h2(floor(d.xz / (y + .4) * 130.))) * uNight * smoothstep(.15, .5, y) * (1. - cl) * .8;
+  float a = atan(d.z, d.x) * 26., id = floor(a), r = h2(vec2(id, 3.)), top = .018 + .1 * r * r * r + .03 * vn(vec2(a * .11, 1.));
+  if (d.y < top && fract(a) < .55 + .45 * h2(vec2(id, 9.))) { c = mix(uFog, uZen, .22 + .12 * r); c += step(.72, h2(vec2(floor(a * 7.), floor(d.y * 210.)))) * uNight * vec3(.35, .28, .16); }
+  gl_FragColor = vec4(c, 1.);
+}`;

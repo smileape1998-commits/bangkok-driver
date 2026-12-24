@@ -10,6 +10,10 @@ import { bot } from '../src/game/bot.js';
 import { EVENTS, plan, news, tags } from '../src/game/events.js';
 import { REG } from '../src/game/regulars.js';
 import { PLACES, Jobs } from '../src/game/jobs.js';
+import { FINDS } from '../src/game/finds.js';
+import { Cars } from '../src/game/cars.js';
+import { Law } from '../src/game/law.js';
+import { newBike } from '../src/game/drive.js';
 const seeded = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; }, ok = t => console.log('ผ่าน', t);
 
 if (isMainThread) {
@@ -21,25 +25,39 @@ if (isMainThread) {
 { // ถนนไม่ตัดกันโดยไม่มีแยก และทุกจุดไปถึงกันได้แม้ถนนปิด
   const g = new Roads(MAP), X = (p, q, r) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
   for (const a of g.edges) for (const b of g.edges) if (a.i < b.i && a.a !== b.a && a.a !== b.b && a.b !== b.a && a.b !== b.b && (a.kind === 'fly') === (b.kind === 'fly')) assert(!(X(a.a, a.b, b.a) * X(a.a, a.b, b.b) < 0 && X(b.a, b.b, a.a) * X(b.a, b.b, a.b) < 0), `ถนนตัดกันไม่มีแยก ${a.road.id} ${b.road.id}`);
-  for (const closed of [[], ...EVENTS.map(e => e.effects.closed || [])]) { g.close(closed); const J = new Jobs(g, Math.random), all = [...J.spots.filter(p => !p.blocked), ...J.rest]; for (const a of all) for (const b of all) if (a !== b) assert(g.route(a, b), `ไปไม่ถึง ${a.id} > ${b.id}`); } ok('ทุกจุดไปถึงกันได้');
+  for (const closed of [[], ...EVENTS.map(e => e.effects.closed || [])]) { g.close(closed); const J = new Jobs(g, Math.random), all = [...J.spots.filter(p => !p.blocked), ...J.rest, ...J.pumps]; for (const a of all) for (const b of all) if (a !== b) assert(g.route(a, b), `ไปไม่ถึง ${a.id} > ${b.id}`); } ok('ทุกจุดไปถึงกันได้');
+}
+{ // มุมลับ: ไปถึงได้ ไม่ทับจุดอื่น และผลที่เขียนไว้เกิดจริง
+  const S = new Shift(MAP, { rnd: seeded(5), free: true }), known = ['rest', 'luck', 'reveal', 'photo', 'boost', 'dog', 'gear', 'vip', 'song', 'coin', 'birds']; assert.equal(new Set(FINDS.map(f => f.id)).size, FINDS.length); assert(MAP.cameras.every(id => S.roads.nodes[id].adj.filter(e => e.kind === 'main').length > 2), 'กล้องต้องอยู่แยกใหญ่');
+  for (const f of S.finds.list) { assert(f.name && f.hint && f.text && f.gain, f.id); for (const k of Object.keys(f.effect)) assert(known.includes(k), k); assert(S.roads.route(S.here(), f, { toll: true }), 'ไปไม่ถึง ' + f.id); for (const q of [...S.jobs.spots, ...S.jobs.rest, ...S.pumps, ...S.finds.list]) if (q !== f) assert(Math.hypot(q.x - f.x, q.z - f.z) > 12 || Math.abs(q.y - f.y) > 2, `${f.id} อยู่ชิด ${q.id}`); }
+  for (const q of S.pumps) for (const p of [...S.jobs.spots, ...S.jobs.rest]) assert(Math.hypot(q.x - p.x, q.z - p.z) > 12, `${q.id} อยู่ชิด ${p.id}`);
+  S.fatigue = 90; for (const f of S.finds.list) { Object.assign(S.bike, { x: f.x, y: f.y, z: f.z, e: f.e, s: f.s, v: 0 }); S.step(1 / 30, { steer: 0 }); assert(S.finds.found.has(f.id), 'จอดแล้วไม่เจอ ' + f.id); } assert.equal(S.finds.left.length, 0); assert(S.luck && S.vip && S.fatigue < 30); ok(`มุมลับ ${FINDS.length} แห่ง`);
+}
+{ // ตำรวจ: ฝ่าไฟแดงโดน เลี้ยวซ้ายไม่โดน ไฟเขียวไม่โดน ด่านวัดความเร็ว สายตรวจตามแล้วจับหรือคลาดได้
+  const roads = new Roads(MAP), start = roads.spot(MAP.start), n = roads.nodes.b2, e = n.adj.find(q => q.kind === 'main' && Math.abs(q.dx) > .9 && q.b === n);
+  const cross = (red, turn) => { const cars = new Cars(roads, seeded(3)), law = new Law(roads, cars, seeded(9), start, { patrol: false }), out = []; law.post.e = null; while ((cars.light(n, e) === 'r') !== red) cars.t += .1; const b = newBike(roads.at(e, e.len - 20, -3), Math.atan2(-e.dx, -e.dz)); b.v = 12; for (let i = 0; i < 90; i++) { if (turn && i > 25 && i < 50) b.yaw += turn * 1.57 / 24; b.x -= Math.sin(b.yaw) * .4; b.z -= Math.cos(b.yaw) * .4; const c = roads.contain(b); b.e = c.e; b.s = c.s; out.push(...law.step(1 / 30, b)); } return out.filter(q => q[0] === 'ticket').length; };
+  assert.equal(cross(true, 0), 1, 'ฝ่าไฟแดงต้องโดน'); assert.equal(cross(false, 0), 0, 'ไฟเขียวไม่โดน'); assert.equal(cross(true, 1), 0, 'เลี้ยวซ้ายไม่โดน'); assert.equal(cross(true, -1), 1, 'เลี้ยวขวาตอนแดงต้องโดน');
+  const gate = v => { const law = new Law(roads, new Cars(roads, seeded(3)), seeded(9), start, { patrol: false }), P = law.post, out = []; const b = newBike(roads.at(P.e, P.s - 20, -3), Math.atan2(-P.e.dx, -P.e.dz)); b.v = v; for (let i = 0; i < 40 * 30 / v; i++) { b.s += v / 30; Object.assign(b, { x: roads.at(P.e, b.s, -3).x, z: roads.at(P.e, b.s, -3).z }); out.push(...law.step(1 / 30, b, { tired: 0 })); } return out.map(q => q[0]); }; assert.deepEqual(gate(18), ['ticket']); assert.deepEqual(gate(8), ['waved']);
+  const chase = run => { const S = new Shift(MAP, { rnd: seeded(21), day: 3 }), got = []; S.on = k => got.push(k); S.app = false; const c = S.law.cop; Object.assign(c.bike, { ...S.bike, x: S.bike.x + 14 }); assert(S.law.seen('red', S.bike)); for (let i = 0; i < 30 * 90 && S.law.chasing; i++) { let p = { steer: 0, gas: false, brake: S.bike.v > .3 }; if (run) { if (i % 300 === 0) S.rn = S.roads.route(S.here(), S.jobs.spots[(i / 300 * 7 + 3) % 22]); if (i % 15 === 0 && S.rn) S.rn = S.roads.route(S.here(), S.rn.pts.at(-1).e ? S.rn.pts.at(-1) : S.here()); p = bot(S.bike, S.rn?.pts, S.cars, false); } S.step(1 / 30, p); } return { got, fine: S.book.fine, on: S.law.chasing }; }; const a = chase(false), z = chase(true); assert(a.got.includes('ticket') && a.fine === 0, 'ใบแรกของวันแค่เตือน'); assert(!z.on, 'การไล่ต้องจบ'); ok(`ตำรวจ (หนีแล้ว: ${z.got.filter(k => ['ticket', 'escaped'].includes(k)).join()} ปรับ ${z.fine})`);
 }
 for (let s = 1; s < 60; s++) { const week = new Set(); for (let d = 1; d <= 7; d++) { const e = plan(s, d), n = news(s, d, e); assert(e.length >= 1 && n.length >= 2 && n.length <= 3, 'ข่าวต้องมี 2-3 ข่าว'); for (const q of e) { assert(d >= q.minDay); week.add(q.id); } } assert.equal(week.size, EVENTS.length, 'หนึ่งสัปดาห์ต้องเจออีเวนต์ครบ'); } ok('ตารางอีเวนต์ครบทุกใบใน 7 วัน');
 }
 
 /* บอตเล่นครบ 7 วัน */
 function week(seed, skill, careless = 0, log = false) {
-  const rnd = seeded(seed * 7919 + 13); let money = CFG.startMoney, rating = CFG.rating.start, seen = {}, tired = 0, worst = 0, jobs = 0;
+  const rnd = seeded(seed * 7919 + 13); let money = CFG.startMoney, rating = CFG.rating.start, seen = {}, tired = 0, worst = 0, jobs = 0, tank = 100, fines = 0, dry = 0; const why = {};
   for (let day = 1; day <= 7; day++) {
-    const S = new Shift(MAP, { day, events: plan(seed, day), rating, fatigue: tired, seen, rnd, on: (k, d) => { if (k === 'offer') S.think = 1.5; if (k === 'done' && d.job.guest) S.answer(d.job, 0); } }); S.useToll = seed % 2 === 0; let resting = false, px = 0, pz = 0, stuck = 0;
+    const S = new Shift(MAP, { day, events: plan(seed, day), rating, fatigue: tired, tank, seen, rnd, on: (k, d) => { if (k === 'offer') S.think = 1.5; if (k === 'empty') dry++; if (k === 'ticket' && d.amount) why[d.kind + '/' + d.how] = (why[d.kind + '/' + d.how] || 0) + 1; if (k === 'done' && d.job.guest) S.answer(d.job, 0); } }); S.useToll = seed % 2 === 0; let obey = true, resting = false, gas = false, px = 0, pz = 0, stuck = 0;
     for (let i = 0; i < 30 * 700 && !S.done; i++) {
-      if (S.offer && (S.think -= 1 / 30) < 0) resting ? S.decline() : S.accept(); if (S.fatigue > 70 && !S.job) resting = true; if (S.fatigue < 15) resting = false;
-      let nav = S.nav; if (resting && !S.job) { const q = S.jobs.rest.slice().sort((a, b) => Math.hypot(a.x - S.bike.x, a.z - S.bike.z) - Math.hypot(b.x - S.bike.x, b.z - S.bike.z))[0]; nav = i % 10 ? S.rn : S.rn = S.roads.route(S.here(), q); }
-      const inp = nav ? bot(S.bike, nav.pts, S.cars, true, skill) : { steer: 0, gas: false, brake: true }, g = S.target || (resting && S.jobs.rest.find(q => Math.hypot(q.x - S.bike.x, q.z - S.bike.z) < 5)); if (g && Math.hypot(g.x - S.bike.x, g.z - S.bike.z) < 5) { inp.brake = S.bike.v > .2; inp.gas = false; }
+      if (S.offer && (S.think -= 1 / 30) < 0) resting || gas ? S.decline() : S.accept(); if (S.tank < CFG.tank.low && !S.job) gas = true; if (S.tank > 95) gas = false; if (S.fatigue > 70 && !S.job) resting = true; if (S.fatigue < 15) resting = false;
+      if (S.bike.e !== S.oe) { S.oe = S.bike.e; obey = rnd() > careless * 3; } let nav = S.nav; const stop = gas ? S.pumps : S.jobs.rest; if ((resting || gas) && !S.job) { const q = stop.slice().sort((a, b) => Math.hypot(a.x - S.bike.x, a.z - S.bike.z) - Math.hypot(b.x - S.bike.x, b.z - S.bike.z))[0]; nav = i % 10 ? S.rn : S.rn = S.roads.route(S.here(), q); }
+      const inp = nav ? bot(S.bike, nav.pts, S.cars, true, skill, obey) : { steer: 0, gas: false, brake: true }, g = S.target || ((resting || gas) && stop.find(q => Math.hypot(q.x - S.bike.x, q.z - S.bike.z) < 5)); if (g && Math.hypot(g.x - S.bike.x, g.z - S.bike.z) < 5) { inp.brake = S.bike.v > .2; inp.gas = false; }
+      if (S.law.ahead && skill > .3 && S.bike.v > 9 && !careless) inp.gas = false, inp.brake = S.bike.v > 10;
       if (careless && rnd() < careless / 30) inp.brake = true; S.step(1 / 30, inp); assert(Number.isFinite(S.bike.x + S.bike.z + S.bike.v), 'ตำแหน่งพัง');
-      if (i % 30 === 0) { stuck = (S.job && !S.job.near || nav && resting && !S.resting) && Math.hypot(S.bike.x - px, S.bike.z - pz) < 1 ? stuck + 1 : 0; worst = Math.max(worst, stuck); px = S.bike.x; pz = S.bike.z; }
+      if (i % 30 === 0) { stuck = (S.job && !S.job.near || nav && resting && !gas && !S.resting) && Math.hypot(S.bike.x - px, S.bike.z - pz) < 1 ? stuck + 1 : 0; worst = Math.max(worst, stuck); px = S.bike.x; pz = S.bike.z; }
     }
-    const b = S.book, n = net(b); assert.equal(n, b.person + b.food + b.tips - b.commission - Math.round(b.fuel) - b.toll); assert(Number.isInteger(n)); money += n; rating = S.rating; tired = S.fatigue * .3; jobs += b.jobs; if (log) console.log(day, S.events.map(e => e.id).join('+'), 'งาน', b.jobs, 'พลาด', b.missed, 'สุทธิ', n, 'คอม', b.commission, 'น้ำมัน', Math.round(b.fuel), 'ดาว', rating.toFixed(1), 'เหนื่อย', Math.round(S.fatigue));
-  } return { money, rating, seen, worst, jobs };
+    const b = S.book, n = net(b); assert.equal(n, b.person + b.food + b.tips - b.commission - Math.round(b.fuel) - b.toll - b.fine); assert(Number.isInteger(n)); money += n; rating = S.rating; tired = S.fatigue * .3; tank = S.tank; fines += b.fine; jobs += b.jobs; if (log) console.log(day, S.events.map(e => e.id).join('+'), 'งาน', b.jobs, 'พลาด', b.missed, 'สุทธิ', n, 'คอม', b.commission, 'น้ำมัน', Math.round(b.fuel), 'ค่าปรับ', b.fine, 'ดาว', rating.toFixed(1), 'เหนื่อย', Math.round(S.fatigue));
+  } return { money, rating, seen, worst, jobs, fines, dry, why };
 }
 /* เล่นหลายสัปดาห์พร้อมกันคนละเธรด */
 if (!isMainThread) parentPort.postMessage(week(...workerData));
@@ -47,6 +65,6 @@ else {
   const kinds = [['คล่อง', 1, 0], ['ปกติ', .4, .06], ['ช้า', .27, .1]], tasks = kinds.flatMap(([n, k, c]) => [1, 2, 3, 4].map(s => ({ n, args: [s, k, c, s === 1 && process.argv.includes('-v')] }))), left = tasks.slice();
   const lane = async () => { let t; while ((t = left.shift())) t.out = await new Promise((yes, no) => new Worker(new URL(import.meta.url), { workerData: t.args, argv: process.argv.slice(2) }).once('message', yes).once('error', no)); };
   await Promise.all(Array.from({ length: Math.min(4, availableParallelism()) }, lane));
-  for (const [n] of kinds) { const W = tasks.filter(t => t.n === n).map(t => t.out), worst = Math.max(...W.map(w => w.worst)); console.log(`บอต${n}: เงินก่อนจ่ายค่าห้อง ${W.map(w => w.money).join(' ')} (ค่าห้อง ${CFG.rent}) ดาว ${W.map(w => w.rating.toFixed(1)).join(' ')} ค้างนานสุด ${worst} วิ ลูกค้าประจำ ${W.map(w => Object.values(w.seen).reduce((a, b) => a + b, 0)).join(' ')} งาน ${W.map(w => w.jobs).join(' ')}`); assert(worst < 30, 'บอตติดค้าง'); assert(W.every(w => w.money > 1500)); }
+  for (const [n] of kinds) { const W = tasks.filter(t => t.n === n).map(t => t.out), worst = Math.max(...W.map(w => w.worst)); console.log(`บอต${n}: เงินก่อนจ่ายค่าห้อง ${W.map(w => w.money).join(' ')} (ค่าห้อง ${CFG.rent}) ดาว ${W.map(w => w.rating.toFixed(1)).join(' ')} ค้างนานสุด ${worst} วิ ลูกค้าประจำ ${W.map(w => Object.values(w.seen).reduce((a, b) => a + b, 0)).join(' ')} งาน ${W.map(w => w.jobs).join(' ')} ค่าปรับ ${W.map(w => w.fines).join(' ')} (${JSON.stringify(W.map(w => w.why).reduce((a, w) => { for (const k in w) a[k] = (a[k] || 0) + w[k]; return a; }, {}))}) น้ำมันหมด ${W.map(w => w.dry).join(' ')}`); assert(worst < 30, 'บอตติดค้าง'); assert(W.every(w => w.money > 1500)); }
   ok('เล่นครบ 7 วัน');
 }

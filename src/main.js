@@ -53,7 +53,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 
 /* เดินเกมหนึ่งช่วงเวลา */
 function advance(dt) {
-  if (S.demo) { S.t = S.hold; const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) { const g = S.target, p = bot(S.bike, S.nav?.pts, S.cars); if (g && Math.hypot(g.x - S.bike.x, g.z - S.bike.z) < 5) { p.brake = S.bike.v > .2; p.gas = false; } S.fatigue = 0; S.step(dt / n, p); } return; }
+  if (S.demo) { S.t = S.hold; const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) { const g = S.target, p = bot(S.bike, S.nav?.pts, S.cars, true, .6, true); if (g && Math.hypot(g.x - S.bike.x, g.z - S.bike.z) < 5) { p.brake = S.bike.v > .2; p.gas = false; } S.fatigue = 0; S.step(dt / n, p); } return; }
   if (mode !== 'play' || paused) return; const p = read(), n = Math.max(1, Math.ceil(dt / .02)); for (let i = 0; i < n && !paused && mode === 'play'; i++) S.step(dt / n, p); snd.engine(S.bike.v, p.gas, true, S.fx.rain);
   if (!S.job && S.fatigue > CFG.fatigue.warn && (restT -= dt) < 0) { restT = .5; const b = S.bike; S.restNav = S.jobs.rest.map(q => [Math.hypot(q.x - b.x, q.z - b.z), q]).sort((a, c) => a[0] - c[0])[0][1]; S.nav = S.roads.route(S.here(), S.restNav, { toll: S.useToll }); S.navT = 1; }
   if (chat && (chat.t -= dt) <= 0) { const L = chat.g.ep.lines; if (chat.i < L.length) { hud.talk(chat.g.who.name, L[chat.i++], chat.g.who.color); chat.t = 6.5; } else { hud.talk(); chat = null; } }

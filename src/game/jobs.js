@@ -4,7 +4,7 @@ import PLACES from '../data/places.json' with { type: 'json' };
 export { PLACES };
 const weighted = (list, w, r) => { let t = 0; const W = list.map(x => { const v = w(x); t += v; return v; }); let k = r() * t; for (let i = 0; i < list.length; i++) if ((k -= W[i]) <= 0) return list[i]; return list[list.length - 1]; };
 export class Jobs {
-  constructor(roads, rnd) { this.roads = roads; this.rnd = rnd; this.spots = PLACES.spots.map(p => { const q = roads.spot(p); return { ...p, ...q, zone: roads.zone(q.x), blocked: roads.shut(q.e) }; }); this.rest = PLACES.rest.map(p => ({ ...p, ...roads.spot(p) })); this.last = null; }
+  constructor(roads, rnd) { this.roads = roads; this.rnd = rnd; this.spots = PLACES.spots.map(p => { const q = roads.spot(p); return { ...p, ...q, zone: roads.zone(q.x), blocked: roads.shut(q.e) }; }); this.rest = PLACES.rest.map(p => ({ ...p, ...roads.spot(p) })); this.pumps = PLACES.pumps.map(p => ({ ...p, ...roads.spot(p) })); this.last = null; }
   spot(id) { return this.spots.find(p => p.id === id); }
   make(at, fx, rating) {
     const r = this.rnd, open = this.spots.filter(p => !p.blocked), type = r() < fx.foodJobs / (fx.foodJobs + fx.personJobs) ? 'food' : 'person'; let from = null;
