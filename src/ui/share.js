@@ -10,7 +10,7 @@ export async function draw(shot, d) {
   g.textBaseline = 'alphabetic'; sign(g, 80, 90, 920, 290); g.fillStyle = '#fff'; g.font = F(700, 112); g.fillText('ขับรอดกรุงเทพ', 128, 238); g.font = F(600, 44); g.fillText(d.sub, 132, 326);
   const top = 930, H = 730; g.fillStyle = '#f4f5f8'; g.fillRect(80, top, 920, H); kerb(g, 80, top, 920, 26); kerb(g, 80, top + H - 26, 920, 26); g.fillStyle = '#2a2d3e'; g.font = F(600, 44); g.fillText(d.label, 140, top + 120); let z = 190; do g.font = F(700, z -= 6, 'Chakra Petch'); while (g.measureText(d.big).width > 800); g.fillStyle = d.good ? '#2a2d3e' : '#c22950'; g.fillText(d.big, 134, top + 300);
   g.fillStyle = '#2a2d3e'; d.rows.forEach(([a, b], i) => { const y = top + 400 + i * 82; g.font = F(400, 44); g.textAlign = 'left'; g.fillText(a, 140, y); g.font = F(700, 48, 'Chakra Petch'); g.textAlign = 'right'; g.fillText(b, 940, y); }); g.textAlign = 'left';
-  g.fillStyle = '#ffc94a'; g.fillRect(80, 1700, 920, 100); g.fillStyle = '#2a2d3e'; g.font = F(700, 42); g.textAlign = 'center'; g.fillText(location.hostname === 'localhost' ? 'เล่นฟรีบนเว็บ' : 'เล่นฟรีที่ ' + location.hostname, 540, 1765); return c;
+  g.fillStyle = '#ffc94a'; g.fillRect(80, 1700, 920, 100); g.fillStyle = '#2a2d3e'; g.font = F(700, 42); g.textAlign = 'center'; g.fillText(/^(localhost|[\d.]+|\[.*)$/.test(location.hostname) ? /* ลองในบ้าน ยังไม่มีที่อยู่เว็บให้คนอื่นเปิด */ 'เล่นฟรีบนเว็บ' : 'เล่นฟรีที่ ' + location.hostname, 540, 1765); return c;
 }
 export async function give(shot, d, note) {
   const c = await draw(shot, d), blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .92)), file = new File([blob], 'khub-rod-bangkok.jpg', { type: 'image/jpeg' });

@@ -1,6 +1,7 @@
 /* renderer กล้อง แสงตามเวลา และเครื่องมือปั้นโมเดลจากกล่อง */
 import * as THREE from 'three';
 import * as GL from './glsl.js';
+import { pacer } from './pace.js';
 THREE.ColorManagement.enabled = false;
 export const $ = i => document.getElementById(i);
 export const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -11,29 +12,41 @@ export const rgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) 
 export const canvas = $('world');
 export const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); gl.outputColorSpace = THREE.LinearSRGBColorSpace;
 export const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(46, 1, .8, 300);
-const BUDGET = 1.7e6, LOW = .55; let q = 1; const v3 = () => ({ value: new THREE.Vector3() });
+const BUDGET = 1.7e6; let q = 1; const v3 = () => ({ value: new THREE.Vector3() });
 export const U = { uSun: v3(), uSky: v3(), uZen: v3(), uGnd: v3(), uFog: v3(), uDir: v3(), uNight: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uNear: { value: 70 }, uFar: { value: 230 }, uCut: { value: new THREE.Vector4() }, uCutZ: { value: 0 }, uShade: { value: 0 }, uNoise: { value: null }, uShadow: { value: null }, uSunM: { value: new THREE.Matrix4() } };
 { const n = 256, r = seeded(77), a = new Uint8Array(n * n * 4).map(() => r() * 256), t = new THREE.DataTexture(a, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; U.uNoise.value = t; }   // ลายจุดสุ่มสำหรับผิวถนนและคราบผนัง อ่านจากภาพเบากว่าคำนวณ
 const share = o => { for (const k in U) o[k] = U[k]; return o; };
 export const mat = (v, f, u = {}, o = {}) => new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: share({ ...u }), ...o });
 export const solid = mat(GL.cityV, GL.cityF), city = mat(GL.cityV, GL.cityF, {}, { defines: { CUT: '1.2' } }), carMat = mat(GL.cityV, GL.cityF, {}, { defines: { CUT: '.25' } });   // CUT = เจาะช่องมองเห็นมอไซค์เฉพาะส่วนที่สูงเกินนี้
+/* ของที่วาดซ้ำ (InstancedMesh) ใช้วัสดุแยกจากของเดี่ยว ตามที่มีหรือไม่มีสีรายชิ้น หน้าตาเหมือน solid ทุกอย่าง
+   ถ้าใช้ก้อนเดียวกัน three.js ต้องค้นโปรแกรมใหม่ทุกครั้งที่สลับแบบ เสียเวลาราวหนึ่งในเก้าของงานวาดต่อเฟรม: view.mount เรียก own กับทั้งฉาก และ some เรียกซ้ำเพราะสีรายชิ้นมาทีหลังได้ */
+const many = mat(GL.cityV, GL.cityF), tint = mat(GL.cityV, GL.cityF);
+export const own = m => { if (m.isInstancedMesh && (m.material === solid || m.material === many)) m.material = m.instanceColor ? tint : many; };
 
-/* เงาเมือง: วาดความลึกจากดวงอาทิตย์เฉพาะของที่อยู่กับที่ ทำใหม่เมื่อรถขยับไกลพอ เครื่องช้าจะปิดเอง */
-const SM = matchMedia('(pointer:coarse)').matches ? 1024 : 2048, HALF = 62, sunCam = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 1, 260), rt = new THREE.WebGLRenderTarget(SM, SM, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); rt.depthTexture = new THREE.DepthTexture(SM, SM, THREE.UnsignedIntType); rt.depthTexture.compareFunction = THREE.LessEqualCompare; rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.LinearFilter; gl.initRenderTarget(rt); U.uShadow.value = rt.depthTexture; sunCam.layers.set(1);
-const flatMat = new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.); }', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 3 }), BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); let sx = 1e9, sz = 0, sd = 0;
+/* เงาเมือง: วาดความลึกจากดวงอาทิตย์เฉพาะของที่อยู่กับที่ ทำใหม่เมื่อรถขยับไกลพอ เครื่องช้าจะปิดเอง
+   วาดใหม่ทั้งแผ่นหนักเท่าวาดภาพหนึ่งเฟรม จึงวาดแผ่นสำรองทีละส่วนสี่เฟรมแล้วค่อยสลับ (แผ่นแรก หรือย้ายไปไกล วาดครบในเฟรมเดียว) สีไม่ได้ใช้ เก็บช่องเดียวและไม่เขียน */
+const SM = matchMedia('(pointer:coarse)').matches ? 1024 : 2048, HALF = 62, sunCam = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 1, 260), maps = [0, 1].map(() => { const t = new THREE.WebGLRenderTarget(SM, SM, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), d = t.depthTexture = new THREE.DepthTexture(SM, SM, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return t; });
+const flatMat = new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.); }', side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 3 }), BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), sunM = new THREE.Matrix4(); let sx = 1e9, sz = 0, sd = 0, part = 4;
+/* ลืมแผ่นเดิม วาดใหม่ทั้งแผ่นครั้งหน้า: ตอนเริ่ม และตอนการ์ดจอคืนมาหลังหลุด (ของในการ์ดจอหายหมด) */
+const newSun = () => { for (const t of maps) gl.initRenderTarget(t); sx = 1e9; part = 4; }; newSun(); U.uShadow.value = maps[0].depthTexture; canvas.addEventListener('webglcontextrestored', newSun);
+/* ของที่ทำเงา: ชั้น 1 ทั้งหมด ชั้น 2-5 แบ่งสี่ส่วน i = เลขส่วน ของใกล้กันควรอยู่คนละส่วน งานต่อเฟรมจะได้เท่าๆ กัน */
+export const cast = (m, i) => { m.layers.enable(1); m.layers.enable(2 + (i & 3)); return m; };
 export function castSun(x, z, want) {
-  const on = q > LOW + .1 ? want : 0; U.uShade.value = on; if (on < .02) { sx = 1e9; return; } const d = U.uDir.value; if (Math.hypot(x - sx, z - sz) < 14 && Math.abs(d.y - sd) < .012) return; sx = x; sz = z; sd = d.y;
-  sunCam.position.set(x + d.x * 130, d.y * 130, z + d.z * 130); sunCam.lookAt(x, 0, z); sunCam.updateMatrixWorld(); U.uSunM.value.copy(BIAS).multiply(sunCam.projectionMatrix).multiply(sunCam.matrixWorldInverse); const old = scene.overrideMaterial, bg = gl.getRenderTarget(); scene.overrideMaterial = flatMat; gl.setRenderTarget(rt); gl.clear(); gl.render(scene, sunCam); gl.setRenderTarget(bg); scene.overrideMaterial = old;
+  const on = q > .65 ? want : 0; U.uShade.value = on; if (on < .02) { sx = 1e9; return; } const d = U.uDir.value, far = Math.hypot(x - sx, z - sz); if (far > 40) part = -1; else if (part > 3) { if (far < 14 && Math.abs(d.y - sd) < .012) return; part = 0; }
+  if (part < 1) { sx = x; sz = z; sd = d.y; sunCam.position.set(x + d.x * 130, d.y * 130, z + d.z * 130); sunCam.lookAt(x, 0, z); sunCam.updateMatrixWorld(); sunM.copy(BIAS).multiply(sunCam.projectionMatrix).multiply(sunCam.matrixWorldInverse); }
+  const old = scene.overrideMaterial, bg = gl.getRenderTarget(), back = maps[1]; sunCam.layers.set(part < 0 ? 1 : 2 + part); scene.overrideMaterial = flatMat; gl.autoClear = part < 1; gl.setRenderTarget(back); gl.render(scene, sunCam); gl.setRenderTarget(bg); gl.autoClear = true; scene.overrideMaterial = old;
+  part = part < 0 ? 4 : part + 1; if (part > 3) { maps.reverse(); U.uShadow.value = back.depthTexture; U.uSunM.value.copy(sunM); }
 }
 /* ของที่วาดซ้ำแบบเดียวกัน: เรียก sight() ครั้งเดียวต่อเฟรม ได้ฟังก์ชันบอกว่าจุดนี้ (รัศมี r) อยู่หน้ากล้องและยังไม่จมหมอกไหม แล้วบอกจำนวนที่วาดด้วย some() */
 export const sight = () => { const e = cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, fx = -e[8] / l, fz = -e[10] / l, lens = Math.cos(Math.min(1.5, Math.atan(Math.tan(cam.fov * Math.PI / 360) * Math.max(1, cam.aspect)) + .16)), R = U.uFar.value * .83, p = cam.position; return (x, z, r) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); return d < R && (p.y > 12 || d < 16 + r || (dx * fx + dz * fz) / d > lens - r / d * .6); }; };
-export const some = (m, n) => { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; };
+export const some = (m, n) => { own(m); m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; };
 /* งบพิกเซลและการลดความละเอียดอัตโนมัติ (แนวเดียวกับเกมก่อน) */
-let dpr = 1, was = 0, fixed = false;
+let dpr = 1;
 export function size() { const w = innerWidth, h = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(BUDGET / (w * h))) * q; gl.setPixelRatio(dpr); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
-/* ลดความละเอียดก่อน ถ้าไม่ช่วย (เครื่องช้าเพราะโมเดล ไม่ใช่พิกเซล) คืนความชัดแล้วลดระยะที่วาดรายละเอียดแทน */
-export const near = { k: 1 };
-export const pace = ms => { if (fixed) return; if (was && ms > was * .88) { q = Math.min(1, q / .8); size(); was = 0; if (near.k < 1) fixed = true; near.k = .55; return; } was = 0; if (ms > 21) { if (q > LOW) { was = ms; q *= .8; size(); } else if (near.k < 1) fixed = true; else near.k = .55; } };
+/* near.k = ตัวคูณระยะที่วาดรายละเอียด กติกาว่าเมื่อไรลดหรือคืนอะไรอยู่ใน pace.js
+   main.js เรียก pace ทุก 90 เฟรมพร้อมค่ากลาง แต่ค่ากลางไม่เห็นเฟรมช้าที่มีไม่ถึงครึ่ง จึงตัดสินจากค่าเฉลี่ยที่ beat เก็บทุกเฟรม (ไม่นับเฟรมที่ค้างเกิน 0.1 วินาที) */
+export const near = { k: 1 }; let sum = 0, cnt = 0; const tune = pacer((a, k) => { near.k = k; if (a !== q) { q = a; size(); } });
+export const beat = dt => { if (dt > 0 && dt < .1) { sum += dt * 1000; cnt++; } }, pace = ms => { tune(cnt > 30 ? sum / cnt : ms); sum = cnt = 0; };
 addEventListener('resize', size); size();
 
 /* ---- แสงตามเวลา: [ชั่วโมง, แดด, ฟ้า, พื้น, หมอก, กลางคืน, ฟ้าด้านบน] ---- */

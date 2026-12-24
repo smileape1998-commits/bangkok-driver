@@ -1,14 +1,26 @@
 /* การบังคับ: WASD/ลูกศร และปุ่มสัมผัส นิ้วเลื่อนข้ามปุ่มซ้ายขวาได้โดยไม่ต้องยก */
 import { $ } from '../world/core.js';
-const K = {}, T = new Map(), keys = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'b' }; let hot = {};
+const K = {}, T = new Map(), keys = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'b' }; let hot = {}, held = -1e4;
 export const onKey = f => { hot = f; };
-addEventListener('keydown', e => { const k = keys[e.code]; if (e.ctrlKey || e.metaKey || e.altKey) return; const modal = document.querySelector('.screen:not([hidden])'); if (k && !modal) { K[k] = true; e.preventDefault(); } else if (!e.repeat && hot[e.code] && !(modal && e.code !== 'Escape')) { hot[e.code](); e.preventDefault(); } });
-addEventListener('keyup', e => { const k = keys[e.code]; if (k) K[k] = false; }); addEventListener('blur', reset);
+/* ปุ่มขับเป็นของรถก่อน: Space ที่ใช้เบรกค้างหรือย้ำอยู่ต้องไม่ไปกดปุ่มในกล่องที่เพิ่งเด้ง เว้น 0.7 วินาทีหลังเบรกครั้งสุดท้ายแล้วกดได้ กดค้างไม่นับซ้ำ ส่วน Enter คือรับงาน เว้นแต่ไล่ Tab มาอยู่ที่ปุ่มอื่นบนจอขับ */
+addEventListener('keydown', e => { const c = e.code, k = keys[c]; if (e.ctrlKey || e.metaKey || e.altKey) return; const modal = document.querySelector('.screen:not([hidden])'); if (k && !modal || c === 'Space' && e.timeStamp - held < 700) { if (!modal) K[k] = true; if (c === 'Space' && (!modal || e.repeat)) held = e.timeStamp; e.preventDefault(); } else if (e.repeat) { if (c === 'Space' || c === 'Enter') e.preventDefault(); } else if (hot[c] && !(modal && c !== 'Escape') && !(c === 'Enter' && document.activeElement?.closest('#hud button:not([data-pad])'))) { hot[c](); e.preventDefault(); } });
+addEventListener('keyup', e => { const k = keys[e.code]; if (k) K[k] = false; }); addEventListener('blur', reset); $('hud').addEventListener('click', e => { if (e.detail) document.activeElement?.blur?.(); });   // คลิกเมาส์แล้วคืนคีย์บอร์ดให้รถ
 export function reset() { for (const k in K) K[k] = false; T.clear(); paint(); }
 const pads = $('pads'), find = (x, y) => document.elementFromPoint(x, y)?.closest?.('[data-pad]')?.dataset.pad, has = k => [...T.values()].includes(k);
 function paint() { for (const p of pads.querySelectorAll('[data-pad]')) p.classList.toggle('on', has(p.dataset.pad)); }
 pads.addEventListener('pointerdown', e => { const k = find(e.clientX, e.clientY); if (!k) return; e.preventDefault(); T.set(e.pointerId, k); paint(); });
 addEventListener('pointermove', e => { if (!T.has(e.pointerId)) return; const k = find(e.clientX, e.clientY); if (k && k !== T.get(e.pointerId)) { T.set(e.pointerId, k); paint(); } });
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (T.delete(e.pointerId)) paint(); }); document.addEventListener('contextmenu', e => { if (e.target.closest('#pads,#world')) e.preventDefault(); });
+/* click ของนิ้ว: เบราว์เซอร์ส่งให้นิ้วเดียว คนที่บิดค้างอยู่จึงกดรับงานหรือพักเกมไม่ติด พอมีหลายนิ้วให้กดปุ่มนั้นเอง แล้วทิ้ง click จริงที่ไม่มีนิ้วไหนตั้งใจ:
+   - iPhone ส่ง click ตรงกึ่งกลางระหว่างสองนิ้วเมื่อยกครบ อาจไปโดนปุ่ม "เลิกกะ" ในกล่องพักที่เพิ่งเปิด และบอกว่ามาจากเมาส์ จึงดูจากการแตะครั้งล่าสุดแทน
+   - กล่องที่เด้งมาอยู่ใต้นิ้วซึ่งแตะเบรกอยู่ click จะลงปุ่มในกล่อง
+   แต่แตะพลาดขอบปุ่มนิดเดียว เบราว์เซอร์เลือกปุ่มใกล้สุดให้ ต้องปล่อยผ่าน และจำแยกทีละนิ้ว เพราะอีกนิ้วอาจแตะก่อน click ของนิ้วแรกมาถึง (iPhone ไม่ส่งให้เลย จึงกดแทน) */
+const F = new Map(), B = 'button', under = (x, y) => document.elementFromPoint(x, y)?.closest(B) || null, close = e => { for (const [x, y] of [[0, 0], [0, -9], [0, 9], [-9, 0], [9, 0]]) { const b = under(e.clientX + x, e.clientY + y); if (b) return b.dataset.pad || b.disabled ? null : b; } return null; }; let L = [], kind = '';   // F = นิ้วที่แตะอยู่ L = นิ้วที่เพิ่งยก ยังรอ click
+const press = f => { f.done = true; f.tap.click(); }, far = (f, b) => { const r = b.getBoundingClientRect(); return Math.hypot(Math.max(r.left - f.x, 0, f.x - r.right), Math.max(r.top - f.y, 0, f.y - r.bottom)); };
+addEventListener('pointerdown', e => { kind = e.pointerType; if (kind !== 'touch') return; for (const f of L) if (!f.done && f.tap && f.tap === f.off && e.timeStamp - f.up < 80) press(f);
+  F.set(e.pointerId, { id: e.pointerId, x: e.clientX, y: e.clientY, on: under(e.clientX, e.clientY), tap: close(e), all: [...document.getElementsByTagName(B)], open: [...document.querySelectorAll('.screen:not([hidden]),#offer:not([hidden])')] }); if (F.size > 1) for (const f of F.values()) f.many = true; }, true);
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { const f = F.get(e.pointerId); if (!F.delete(e.pointerId) || n !== 'pointerup') return; f.up = e.timeStamp; f.off = close(e); L = L.filter(q => f.up - q.up < 1000 && q.id !== f.id); L.push(f); if (f.many && f.tap && f.tap === f.off) press(f); }, true);
+const fair = (f, b) => { const box = b.closest('.screen,#offer'); return !f.done && (f.on ? f.on === b : far(f, b) < 40 && f.all.includes(b) && (!box || f.open.includes(box))); };
+addEventListener('click', e => { const b = e.target.closest?.(B); if (!b || !e.isTrusted || !e.detail || kind !== 'touch') return; const own = L.filter(f => f.id === e.pointerId), C = own.length ? own : L.filter(f => e.timeStamp - f.up < 1000), f = C.find(q => fair(q, b)); if (f) f.done = true; else if (C.length) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 const touch = () => document.body.classList.add('touch'); if (matchMedia('(pointer:coarse)').matches) touch(); addEventListener('touchstart', touch, { once: true, passive: true });
 export const read = () => { const l = K.l || has('l'), r = K.r || has('r'); return { steer: (l ? 1 : 0) - (r ? 1 : 0), gas: !!(K.g || has('g')), brake: !!(K.b || has('b')) }; };

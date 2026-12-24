@@ -1,6 +1,6 @@
 /* สร้างเมืองครั้งเดียวจากกราฟถนน: ผิวถนน ขอบทาง ผังตึก ของข้างทาง และป้ายร้าน ทุกตำแหน่งคิดจาก roads ไม่มีพิกัดตายตัว
    line.js = เส้นถนนที่โค้งได้, water.js = น้ำ ตลิ่ง สะพาน, deck.js = ทางยกระดับ, blocks.js = หน้าตาตึกจาก Blender (plain.js = ตัวสำรอง) */
-import { THREE, GL, U, Kit, cam, mat, city, solid, seeded, rgb, near as detail } from './core.js';
+import { THREE, GL, U, Kit, cam, mat, city, solid, seeded, rgb, cast, near as detail } from './core.js';
 import { keepClear } from './life.js';
 import { Clay } from './clay.js';
 import { parked, man } from './models.js';
@@ -114,7 +114,7 @@ export function buildCity(roads) {
   X.street(M.list, roads, who, room);
   /* น้ำ ตลิ่ง สะพาน และทางยกระดับ */
   water.build({ G, P, near, glow, tree, box: B, ok: (x, z, R) => [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R]].every(([a, b]) => { const k = cell(x + a, z + b); return k >= 0 && (occ[k] === 0 || occ[k] === 2 || occ[k] === 7); }) }); const sea = water.surface(), fly = deck.build({ signs, glow, P }); if (sea) group.add(sea); const show = (k, m) => { if (k.P.length) group.add(m = inFog(k.mesh(m))); k.drop(); return m; }; for (const k of [base, ...GK]) show(k, solid); group.add(...fly.meshes);
-  for (const k of parts) if (k.P.length) show(k, city).layers.enable(1); const folk = Object.values(cells), raise = (c, k, on) => { const m = c[k] = c.mesh(city, k === 'b'); if (m) { m.layers.enable(1); m.visible = on; group.add(m); } };
+  parts.forEach((k, i) => { if (k.P.length) cast(show(k, city), i % nx + 2 * Math.floor(i / nx)); }); const folk = Object.values(cells), AB = ['a', 'b'], raise = (c, k, on, until) => { const m = c[k] = c.mesh(city, k, until); if (m) { cast(m, c.x / 40 + c.z / 20 + (k === 'b' ? 2 : 0)); m.visible = on; group.add(m); } };
 
   /* ป้ายร้านภาษาไทย: ภาพเดียวใช้ทุกป้าย แถว 0-7 ป้ายนอน แถว 8 ป้ายทางด่วน ใต้ลงไปเป็นป้ายแนวตั้ง 8 ใบ */
   const TH = 2048, cv = document.createElement('canvas'); cv.width = 1024; cv.height = TH; const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 4; const LAB = [...PLACES.signs, 'ทางยกระดับสองล้อ 25 บาท'], cut = t => globalThis.Intl?.Segmenter ? [...new Intl.Segmenter('th').segment(t)].map(s => s.segment) : t.match(/[\u0e40-\u0e44]?[^\u0e31\u0e34-\u0e3a\u0e47-\u0e4e][\u0e31\u0e34-\u0e3a\u0e47-\u0e4e]*/g), TALL = PLACES.signs.filter(t => !t.includes(' ')).map(cut).filter(L => L.length < 9).slice(0, 8);
@@ -130,8 +130,9 @@ export function buildCity(roads) {
   const gm = mat(GL.glowV, GL.glowF, { uAmt: { value: 0 } }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }), glowMesh = glow.mesh(gm); glowMesh.renderOrder = 2; group.add(glowMesh);
   return { group, solidAt: (x, z) => { const k = cell(x, z); return k >= 0 && occ[k] === SOLID; }, tick(b) {
     fly.set(b.y > .2);   /* อยู่ใต้ทาง: เจาะช่องมองทะลุเหมือนตึก อยู่บนทาง: พื้นต้องทึบ */
-    /* หน้าร้านกับหน้าต่างเห็นถึง 70 เมตร คนกับของชิ้นเล็ก 46 เมตร (เครื่องช้าคูณ near.k): ช่องที่กำลังจะถึงปั้นทีละช่องต่อเฟรม ช่องไกลคืนหน่วยความจำ */
-    let next = null, best = 26; for (const c of folk) { const d = c.far(b.x, b.z); for (const [k, R] of [['a', 70 * detail.k], ['b', 46 * detail.k]]) { const m = c[k]; if (m === undefined) { if (d < R) raise(c, k, true); else if (d - R < best) { best = d - R; next = [c, k, false]; } } else if (m && d > R + 90) { group.remove(m); m.geometry.dispose(); c[k] = undefined; } else if (m) m.visible = d < R; } } if (next) raise(...next); gm.uniforms.uAmt.value = U.uNight.value * .5; glowMesh.visible = U.uNight.value > .02; } };
+    /* หน้าร้านกับหน้าต่างเห็นถึง 70 เมตร คนกับของชิ้นเล็ก 46 เมตร (เครื่องช้าคูณ near.k) ช่องไกลคืนหน่วยความจำ
+       ช่องที่กำลังจะถึงปั้นล่วงหน้าทีละนิด เฟรมละราว 2 มิลลิวินาที ใกล้สุดก่อน ถ้าถึงระยะแล้วยังไม่เสร็จให้จบในเฟรมนั้น ภาพจะได้ไม่ขาด */
+    const R = { a: 70 * detail.k, b: 46 * detail.k }; let next = null, key = 'a', best = 26; for (const c of folk) { const d = c.far(b.x, b.z); for (const k of AB) { const m = c[k], o = d - R[k]; if (m === undefined) { if (o < 0) raise(c, k, true); else if (o < best) { best = o; next = c; key = k; } else if (o > 90) c.job[k] = null; } else if (m && o > 90) { group.remove(m); m.geometry.dispose(); c[k] = undefined; } else if (m) m.visible = o < 0; } } if (next) raise(next, key, false, performance.now() + 2); gm.uniforms.uAmt.value = U.uNight.value * .5; glowMesh.visible = U.uNight.value > .02; } };
 }
 /* แผงกั้นถนนที่ปิด */
 export function barriers(roads) { const g = new Kit(); for (const e of roads.edges) if (roads.shut(e)) for (const s of [e.len * .35, e.len * .65]) for (let i = -2; i <= 2; i++) { const q = roads.at(e, s, i * 2.7), yaw = Math.atan2(e.dx, e.dz); for (let k = 0; k < 4; k++) g.box(q.x - e.dz * (k - 1.5) * .6, .7, q.z + e.dx * (k - 1.5) * .6, .6, .7, .25, k % 2 ? '#f4f5f8' : '#d8463f', { yaw }); g.box(q.x, 0, q.z, .2, .8, .9, '#2a2d3e', { yaw }); g.box(q.x, 1.4, q.z, .3, .3, .3, '#ffc94a', { k: 4 }); } if (!g.P.length) return null; return g.mesh(solid); }

@@ -21,7 +21,7 @@ export const newBook = () => ({ person: 0, food: 0, tips: 0, commission: 0, fuel
 export const net = b => b.person + b.food + b.tips - b.commission - r0(b.fuel) - b.toll - b.fine - r0(b.repair) - b.meal;
 export class Shift {
   constructor(map, { day = 1, events = [], rating = CFG.rating.start, fatigue = 0, seen = {}, rnd = Math.random, on = () => {}, demo = false, free = false, tank = 100, finds = [], hints = [], cond = 100, meal = 90, gear: owned = [], spells = [] } = {}) {
-    Object.assign(this, { day, events, rating, fatigue, seen, rnd, on, demo, free, tank, cond, meal, kit: kit(owned), g: 1, rpm: 0, depth: 0, app: true, boost: null, luck: 0, vip: 0, t: 0, book: newBook(), job: null, offer: null, gap: demo ? 1 : 4, offers: 0, useToll: false, still: 0, done: false, live: new Set(), stars: [], nav: null, navT: 0, bumpT: 0, hardT: 0, up: false, met: [] });
+    Object.assign(this, { day, events, rating, fatigue, seen, rnd, on, demo, free, tank, cond, meal, kit: kit(owned), g: 1, rpm: 0, depth: 0, app: true, boost: null, luck: 0, vip: 0, t: 0, book: newBook(), job: null, offer: null, gap: demo ? 1 : 4, offers: 0, useToll: false, still: 0, done: false, live: new Set(), stars: [], nav: null, navT: 0, bumpT: 0, hardT: 0, up: false, met: [], talkT: 0 });
     this.roads = new Roads(map); this.fx = effects(events, CFG.clock[0], CFG.commission); this.roads.close(this.fx.closed); this.jobs = new Jobs(this.roads, rnd); this.cars = new Cars(this.roads, rnd);
     const p = this.roads.spot(map.start); this.bike = newBike(p, Math.atan2(-p.e.dx, -p.e.dz)); this.bike.e = p.e; this.pumps = this.jobs.pumps; this.garages = this.jobs.garages; this.sky = new Weather(this.roads, spells); this.surface = new Surface(this.roads); this.finds = new Finds(this.roads, finds, hints); this.people = new People(this.roads, this.cars, rnd); this.law = demo ? null : new Law(this.roads, this.cars, rnd, p, { patrol: free || day >= CFG.law.fromDay });
     this.cars.breakdown([p, ...this.jobs.spots, ...this.jobs.rest, ...this.pumps, ...this.garages, ...this.surface.holes, ...(this.law ? [this.law.post] : [])]);
@@ -35,19 +35,21 @@ export class Shift {
     const j = this.offer; if (!j) return; this.offer = null; this.job = j; const a = this.roads.route(this.here(), j.from); j.clock = Math.max(j.pickTime, a ? r0(a.len / CFG.pace + CFG.slack) : 0); this.navT = 0; this.on('accept', j);
   }
   /* ปิดหรือเปิดรับงานกลางกะ */
-  toggleApp() { this.app = !this.app; if (!this.app && this.offer) { if (this.offer.guest) this.guests.push(this.offer.guest); this.offer = null; } this.gap = 2; this.on('app', this.app); }
-  decline(auto = false) { if (!this.offer) return; const j = this.offer; this.offer = null; this.gap = this.wait(); if (j.guest) this.guests.push(j.guest); this.on(auto ? 'expired' : 'declined', j); }
+  toggleApp() { this.app = !this.app; if (!this.app && this.offer) { this.putBack(this.offer); this.offer = null; } this.gap = 2; this.on('app', this.app); }
+  decline(auto = false) { if (!this.offer) return; const j = this.offer; this.offer = null; this.gap = this.wait(); this.putBack(j); this.on(auto ? 'expired' : 'declined', j); }
+  /* งานที่ไม่ได้รับ: ลูกค้าประจำกลับมาใหม่ได้ และรางวัลจ่ายสองเท่ายังอยู่ */
+  putBack(j) { if (j.guest) this.guests.push(j.guest); if (j.vip) this.vip = j.vip; }
   wait() { const [a, b] = CFG.offerGap; return (a + this.rnd() * (b - a)) * this.fx.offerGap * (this.rating < 3 ? 2 : this.rating < 4 ? 1.3 : 1); }
   propose() {
     this.offers++; let j = null; if (this.guests.length && (this.offers === 2 || this.offers >= 5) && this.left > 90) { const g = this.guests.shift(), f = this.jobs.spot(g.who.from), t = this.jobs.spot(g.ep.to); if (!f.blocked && !t.blocked) j = this.jobs.build(g.who.type, f, t, this.here(), this.fx, this.rating, { guest: g }); }
-    j ||= this.jobs.make(this.here(), this.fx, this.rating); if (!j) { this.gap = 1; return; } if (this.vip) { j.pay = r0(j.pay * this.vip); j.vip = true; this.vip = 0; } j.ttl = CFG.offerSec; this.offer = j; this.on('offer', j);
+    j ||= this.jobs.make(this.here(), this.fx, this.rating); if (!j) { this.gap = 1; return; } if (this.vip) { j.pay = r0(j.pay * this.vip); j.vip = this.vip; this.vip = 0; } j.ttl = CFG.offerSec; this.offer = j; this.on('offer', j);
   }
   /* จบงานของลูกค้าประจำ: ได้ทิปตามคำตอบ */
   answer(j, i) { const c = j.guest.ep.choices[i]; this.book.tips += c.tip; this.on('money'); return c; }
   finish(j) {
     const late = Math.max(0, -j.clock), kept = this.kept(j), rep = { hard: j.hard, crash: j.crash, late, miss: j.trait && !kept }, s = R.score(rep), tip = (s >= 4.9 && this.rnd() < .45 ? 5 * (1 + Math.floor(this.rnd() * 4)) : 0) + this.luck + (kept ? j.trait.tip : 0), cut = r0(j.pay * this.fx.commission);
     this.book[j.type] += j.pay; this.book.commission += cut; this.book.tips += tip; this.book.jobs++; this.book.best = Math.max(this.book.best, j.pay); this.rating = R.blend(this.rating, s); this.stars.push(s); if (j.trait?.rest) this.fatigue = Math.max(0, this.fatigue - j.trait.rest); this.job = null; this.luck = 0; this.gap = this.wait();
-    if (j.guest) { this.seen[j.guest.who.id] = j.guest.n + 1; this.met.push(j.guest.who.id); } this.on('done', { job: j, stars: s, tip, cut, kept, say: j.trait ? j.trait[kept ? 'good' : 'bad'] : R.say(rep, j.type) });
+    if (j.guest) { this.seen[j.guest.who.id] = j.guest.n + 1; this.met.push(j.guest.who.id); this.talkT = this.t + .3; } this.on('done', { job: j, stars: s, tip, cut, kept, say: j.trait ? j.trait[kept ? 'good' : 'bad'] : R.say(rep, j.type) });
   }
   cancel(why) { const j = this.job; this.job = null; this.book.missed++; this.rating = R.missed(this.rating); this.gap = this.wait(); if (j.guest) this.guests.push(j.guest); this.on('cancel', { job: j, why }); }
   /* ล้อกระแทกหรือเบรกหนัก: คนซ้อนกับของข้างหลังรู้สึกตามความนุ่มของเบาะ */
@@ -91,7 +93,8 @@ export class Shift {
       if (j.load >= need) { j.load = 0; if (j.stage === 'pick') { j.stage = 'trip'; const q = this.roads.route(this.here(), j.to); j.clock = Math.max(j.tripTime, q ? r0(q.len / CFG.pace + CFG.slack) : 0); j.total = j.clock; this.navT = 0; this.on('picked', j); } else this.finish(j); } else if (j.stage === 'pick' && j.clock < -20) this.cancel('late');
     }
     this.navT -= dt; if (this.navT <= 0) { this.navT = .4; const g = this.target || (this.demo && this.jobs.spots[3]); this.nav = g ? this.roads.route(this.here(), g, { toll: this.useToll }) : null; }
-    if (!this.free && this.t >= CFG.shiftSec) { if (this.job?.stage === 'trip' && this.t < CFG.shiftSec + 45) { if (!this.over) { this.over = true; this.on('overtime'); } } else this.end(); }
+    /* หมดเวลากะ: งานที่รับไว้แล้วทำต่อจนจบ ช้าเกิน 20 วินาทีจึงปิด ถ้าของอยู่บนรถแล้วให้อย่างน้อย 45 วินาที ลูกค้าประจำถามอยู่ก็รอคำตอบก่อน ทิปจะได้เข้าบิล */
+    if (!this.free && this.t >= CFG.shiftSec) { const j = this.job; if (j && (j.clock > -20 || j.stage === 'trip' && this.t < CFG.shiftSec + 45)) { if (!this.over) { this.over = true; this.on('overtime'); } } else if (this.t > this.talkT) this.end(); }
   }
-  end() { if (this.done) return; this.done = true; this.on('end', { ...this.book, fuel: r0(this.book.fuel), repair: r0(this.book.repair), km: r0(this.book.km), net: net(this.book) }); }
+  end() { if (this.done) return; this.done = true; this.offer = null; this.on('end', { ...this.book, fuel: r0(this.book.fuel), repair: r0(this.book.repair), km: r0(this.book.km), net: net(this.book) }); }
 }

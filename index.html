@@ -23,6 +23,12 @@
 </head>
 <body>
 <div id="load0" style="position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:14px;background:#2f3264;color:#fff;font:700 24px/1.4 sans-serif;text-align:center">กำลังเติมลม เช็ดกระจก<i style="display:block;width:260px;height:14px;background:#ffffff24"><b style="display:block;width:26px;height:14px;background:repeating-linear-gradient(90deg,#d8463f 0 26px,#f4f5f8 26px 52px);transition:width .3s"></b></i></div>
+<script>/* เปิดเกมไม่ได้: บอกสาเหตุและให้ลองใหม่ ไม่ปล่อยให้ค้างหน้าโหลด อยู่ในหน้านี้เพราะต้องทำงานได้แม้ไฟล์เกมมาไม่ถึง
+   นับเฉพาะไฟล์ .js ของเกมเอง เพราะเบราว์เซอร์ในแอปแชตชอบแทรกสคริปต์ที่พังมาด้วย ส่วนไฟล์ที่เงียบหายไปเฉยๆ รอ 20 วินาทีแล้วบอก */
+(function () { var dead = false; function box() { return document.getElementById('load0'); } function again(line) { return '<span style="font-weight:400;font-size:17px">' + line + '</span><button type="button" onclick="location.reload()" style="justify-self:center;min-height:48px;padding:0 32px;border:0;border-radius:14px;background:#ffc94a;color:#2a2d3e;font:700 18px sans-serif">ลองใหม่</button>'; }
+  window.loadFail = function () { var el = box(); dead = true; if (el) el.innerHTML = document.createElement('canvas').getContext('webgl2') ? 'โหลดเกมไม่สำเร็จ' + again('เช็กอินเทอร์เน็ต แล้วลองอีกครั้ง') : 'เครื่องนี้เปิดภาพ 3 มิติไม่ได้' + again('ลองอัปเดตเบราว์เซอร์ หรือเปิดบนเครื่องอื่น'); };
+  addEventListener('error', function (e) { var t = e.target, u = e.filename || t && t.tagName === 'SCRIPT' && t.src || ''; if (u.indexOf(location.origin) === 0 && /\.m?js/.test(u)) loadFail(); }, true);
+  setTimeout(function () { var el = box(); if (el && !dead) el.insertAdjacentHTML('beforeend', again('เน็ตอาจช้า ถ้าแถบยังขยับรอต่อได้<br>ถ้านิ่งไปนานให้กดลองใหม่')); }, 20000); })();</script>
 <canvas id="world" aria-label="ฉากเกมกรุงเทพ 3 มิติ"></canvas>
 <div id="tired" aria-hidden="true"></div>
 <div id="flash" aria-hidden="true"></div>

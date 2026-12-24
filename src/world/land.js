@@ -1,6 +1,6 @@
 /* แลนด์มาร์กที่ทำให้จำแต่ละย่านได้: ซุ้มประตูเยาวราช วัดกับชิงช้าสวรรค์ฝั่งตรงข้าม เรือ ท่าน้ำ ลานคอนเสิร์ต และลานกีฬาใต้ทางยกระดับ
    โมเดลอยู่ใน art/build_land.py ตำแหน่งในเมืองคิดจาก roads ทั้งหมด ฉากฝั่งตรงข้ามวางตามแนวแม่น้ำ ถ้าโหลด land.glb ไม่ได้ก็ไม่มีอะไรเลย */
-import { THREE, GL, U, Kit, mat, solid, city, seeded, rgb } from './core.js';
+import { THREE, GL, U, Kit, mat, solid, city, seeded, rgb, cast } from './core.js';
 import { Clay } from './clay.js';
 import { has, stamp } from './kit3d.js';
 import { kit, into } from './dress.js';
@@ -110,7 +110,7 @@ function paintSigns(g) {
 
 export function buildLand(roads) {
   const group = new THREE.Group(), none = { group, tick() {} }; if (!has('land')) return none;
-  const p = plan(roads), nice = kit(), S = new Kit(), glow = new Kit(), near = []; let bulbs = []; const WARM = [2.3, 1.75, 1.05], keep = (k, x, z, r, m = city) => { const q = k.mesh(m); q.layers.enable(1); group.add(q); near.push([q, x, z, r, nightly(q, bulbs)]); bulbs = []; return q; };
+  const p = plan(roads), nice = kit(), S = new Kit(), glow = new Kit(), near = []; let bulbs = []; const WARM = [2.3, 1.75, 1.05], keep = (k, x, z, r, m = city) => { const q = cast(k.mesh(m), near.length); group.add(q); near.push([q, x, z, r, nightly(q, bulbs)]); bulbs = []; return q; };
   const board = (f, a, y, b, w, h, slot, back = false) => { const [L, T, W, H] = SLOT[slot], u0 = (L + 1) / 1024, u1 = (L + W - 1) / 1024, v1 = 1 - (T + 1) / 1024, v0 = 1 - (T + H - 1) / 1024, d = back ? -1 : 1, i = f.p(a - d * w / 2, b), j = f.p(a + d * w / 2, b); S.quad([i[0], y, i[1]], [j[0], y, j[1]], [j[0], y + h, j[1]], [i[0], y + h, i[1]], [0, 0, 1], [1, 1, 1], 0, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]); return S.K.length - 4; };
   const put = (k, f, part, a, b, yaw = 0, o = {}, y = 0) => { const [x, z] = f.p(a, b); return set(k, part, x, y, z, f.yaw + yaw, o); }, prop = (k, f, part, a, b, yaw = 0, o = {}, y = 0) => { if (!nice) return; const [x, z] = f.p(a, b); into(k, part, x, y, z, { ...o, yaw: f.yaw + yaw }); }, flat = (k, f, a, b, y, w, d, c, yaw = 0) => { const [x, z] = f.p(a, b); k.flat(x, y, z, w, d, c, { yaw: f.yaw + yaw }); }, lamp = (f, a, b, w, d, c, y = .26) => { const [x, z] = f.p(a, b); glow.flat(x, y, z, w, d, c, { yaw: f.yaw }); };
 

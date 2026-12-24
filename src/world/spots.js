@@ -1,6 +1,6 @@
 /* หน้าร้านเฉพาะของจุดรับส่ง 20 แห่ง ให้จำได้ตั้งแต่ไกล โมเดลมาจาก art/spots.blend (ท่าเรือกับลานคอนเสิร์ตอยู่ในชุดจุดสังเกตของเมือง)
    วัสดุพิเศษในโมเดลเป็นแค่เครื่องหมายบอกตำแหน่ง: /s0 แผ่นป้ายชื่อ, /n0 ป้ายเล็ก, /@ชิ้น วางชิ้นเล็กซ้ำ, /g แสงบนพื้นตอนกลางคืน, /w ผนังที่มีหน้าต่างเรียงเป็นตาราง */
-import { THREE, GL, U, mat, city, rgb, Kit, calm } from './core.js';
+import { THREE, GL, U, mat, city, rgb, Kit, calm, cast } from './core.js';
 import { puff } from './fx.js';
 import { has, piece } from './kit3d.js';
 import { ready, scene } from './routine.js';
@@ -92,7 +92,7 @@ export function buildSpots(roads) {
   const group = new THREE.Group(); group.name = 'spots'; if (!has('spots')) return { group, tick() {} };
   const all = [], cells = [], quads = [], smoke = [], lamp = new Kit(); let last = 0;
   for (const p of MINE) {
-    let b; try { b = base(p.id); } catch { continue; } const f = place(roads, p), c = Math.cos(f.yaw), s = Math.sin(f.yaw), w = ([x, y, z]) => [f.x + x * c + z * s, y, f.z + z * c - x * s], m = raise(p.id); m.name = p.id; m.position.set(f.x, 0, f.z); m.rotation.y = f.yaw; m.layers.enable(1); group.add(m); all.push(m);
+    let b; try { b = base(p.id); } catch { continue; } const f = place(roads, p), c = Math.cos(f.yaw), s = Math.sin(f.yaw), w = ([x, y, z]) => [f.x + x * c + z * s, y, f.z + z * c - x * s], m = cast(raise(p.id), all.length); m.name = p.id; m.position.set(f.x, 0, f.z); m.rotation.y = f.yaw; group.add(m); all.push(m);
     for (const q of b.sign) { let e = cells.find(e => e.p === p && e.kind === q.kind && Math.abs(e.w / e.h / (q.w / q.h) - 1) < .02); if (!e) cells.push(e = { p, kind: q.kind, w: Math.round(q.w * PX), h: Math.round(q.h * PX) }); quads.push([e, q.q.map(w)]); }
     for (const [x, y, z, a, d, col] of b.glow) { const q = w([x, y, z]); lamp.flat(...q, a, d, col, { yaw: f.yaw }); }
     for (const q of SMOKE[p.id] || []) smoke.push(w(q)); const zone = roads.zone(f.x); for (const L of CROWD[p.id] || []) scene(f, L.map(([a, x, z, t, who]) => [a, x, z, t, who ? { who } : {}]), { zone }); const G = b.use.filter(u => u.part === 'guy'); if (G.length) scene(f, G.map(u => [INSIDE[p.id](u), u.x, u.z, u.yaw, { y: u.y, dry: 1 }]), { zone });

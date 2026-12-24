@@ -1,5 +1,5 @@
 /* ชีวิตในเมือง: คนเดินเท้า สายตรวจ ด่านตรวจ ปั๊มน้ำมัน และมุมลับ */
-import { THREE, GL, U, cam, Kit, solid, city, mat, rgb, damp, wrap, sight, some } from './core.js';
+import { THREE, GL, U, cam, Kit, solid, city, mat, rgb, damp, wrap, sight, some, cast } from './core.js';
 import { makeBike } from './bike.js';
 import { Clay } from './clay.js';
 import { man, human, limbLeg, bush, HS } from './models.js';
@@ -96,7 +96,7 @@ export function buildPlaces(roads) {
   for (const u of S.humps) for (let i = 0, w = u.e.w * 2, n = 8; i < n; i++) { const q = roads.at(u.e, u.s, -w / 2 + (i + .5) * w / n); k.box(q.x, .15, q.z, w / n, .13, .9, i % 2 ? '#ffc94a' : '#2a2d3e', { yaw: Math.atan2(u.e.dx, u.e.dz), top: .8 }); }
   /* น้ำขัง: แผ่นน้ำค่อยๆ สูงขึ้นตามฝน */
   const wk = new Kit(); for (const p of new Weather(roads).pools) { const a = Math.max(0, p.s - p.half), b = Math.min(p.e.len, p.s + p.half), q = roads.at(p.e, (a + b) / 2, 0); wk.flat(q.x, 0, q.z, p.e.w * 2 + 2.6, b - a, '#ffffff', { yaw: Math.atan2(p.e.dx, p.e.dz) }); } const flood = wk.mesh(mat(GL.glowV, GL.floodF, { uAmt: { value: 0 } }, { transparent: true, depthWrite: false })); flood.renderOrder = 1; flood.visible = false; group.add(flood);
-  const g = glow.mesh(mat(GL.glowV, GL.glowF, { uAmt: { value: 0 } }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.renderOrder = 2; const built = k.mesh(city); built.layers.enable(1); for (const s of spots) { s.m = s.k.mesh(city); s.m.layers.enable(1); s.k = null; group.add(s.m); } group.add(built, boards(signs), mural(wall), g); return { group, tick(level = 0) { for (const s of spots) s.m.visible = Math.hypot(s.x - cam.position.x, s.z - cam.position.z) < 150; flood.visible = level > .02; flood.material.uniforms.uAmt.value = Math.min(1, level * 1.6) * .86; flood.position.y = .17 + level * .16; g.material.uniforms.uAmt.value = U.uNight.value * .5; g.visible = U.uNight.value > .02; } };
+  const g = glow.mesh(mat(GL.glowV, GL.glowF, { uAmt: { value: 0 } }, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); g.renderOrder = 2; const built = cast(k.mesh(city), 0); spots.forEach((s, i) => { s.m = cast(s.k.mesh(city), i + 1); s.k = null; group.add(s.m); }); group.add(built, boards(signs), mural(wall), g); return { group, tick(level = 0) { for (const s of spots) s.m.visible = Math.hypot(s.x - cam.position.x, s.z - cam.position.z) < 150; flood.visible = level > .02; flood.material.uniforms.uAmt.value = Math.min(1, level * 1.6) * .86; flood.position.y = .17 + level * .16; g.material.uniforms.uAmt.value = U.uNight.value * .5; g.visible = U.uNight.value > .02; } };
 }
 
 /* ของที่ขยับ สร้างใหม่ทุกกะ */

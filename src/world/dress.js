@@ -24,17 +24,20 @@ const SMALL = new Set('ac stool table pot planter bin bollard aboard cooler crat
 /* ช่องหนึ่งของเมือง (มุมบนซ้าย x, z กว้าง w): จำแค่รายการว่าวางอะไรที่ไหน แล้วปั้นเมื่อผู้เล่นเข้าใกล้ ทิ้งเมื่อไปไกล
    สองระดับ: a = หน้าร้าน กันสาด หน้าต่าง, b = คน รถจอด และของชิ้นเล็ก (undefined = ยังไม่ปั้น null = ไม่มีของ) */
 export class Cell {
-  constructor(x, z, w) { this.x = x; this.z = z; this.w = w; this.big = []; this.small = []; this.F = []; }
+  constructor(x, z, w) { this.x = x; this.z = z; this.w = w; this.big = []; this.small = []; this.F = []; this.job = {}; }
   add(part, x, y, z, o) { this[SMALL.has(part) ? 'small' : 'big'].push(spec(part, x, y, z, o)); return this; }
   do(f) { this.F.push(f); return this; }
   far(x, z) { return Math.hypot(Math.max(this.x - x, 0, x - this.x - this.w), Math.max(this.z - z, 0, z - this.z - this.w)); }
-  mesh(mat, small) {
+  /* ปั้นช่อง k (a หรือ b) ต่อจากที่ค้างไว้ จนเสร็จหรือถึงเวลา until: คืน mesh, null = ไม่มีของ, undefined = ยังไม่เสร็จ เรียกใหม่เฟรมหน้า */
+  mesh(mat, k, until = Infinity) { const g = this.job[k] ||= this.build(mat, k === 'b'); for (;;) { const r = g.next(); if (r.done) { this.job[k] = null; return r.value; } if (performance.now() > until) return; } }
+  /* yield = จุดที่พักได้ ทุกคน ทุกคัน ทุกชิ้น */
+  *build(mat, small) {
     const L = small ? this.small : this.big, F = small ? this.F : []; if (!L.length && !F.length) return null;
-    const k = new Clay(); for (const f of F) f(k); let n = k.K.length, m = k.I.length; for (const s of L) { n += s.b.n; m += s.b.I.length; }
+    const k = new Clay(); for (const f of F) { f(k); yield; } let n = k.K.length, m = k.I.length; for (const s of L) { n += s.b.n; m += s.b.I.length; }
     const P = new Float32Array(n * 3), N = new Int8Array(n * 4), C = new Uint8Array(n * 4), K = new Uint8Array(n), I = new (n > 65535 ? Uint32Array : Uint16Array)(m); let v = 0, q = 0;
     const put = (a, b, c, d, e, f, g, h, i, u) => { const j = v * 3, w = v * 4; P[j] = a; P[j + 1] = b; P[j + 2] = c; N[w] = d * 127; N[w + 1] = e * 127; N[w + 2] = f * 127; C[w] = g * 255 + .5; C[w + 1] = h * 255 + .5; C[w + 2] = i * 255 + .5; K[v++] = u; };
-    for (let i = 0; i < k.K.length; i++) { const j = i * 3; put(k.P[j], k.P[j + 1], k.P[j + 2], k.N[j], k.N[j + 1], k.N[j + 2], Math.min(1, k.C[j]), Math.min(1, k.C[j + 1]), Math.min(1, k.C[j + 2]), k.K[i]); } for (const i of k.I) I[q++] = i;
-    for (const s of L) { const o = v; write(s, put); for (const i of s.b.I) I[q++] = o + i; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aK', new THREE.BufferAttribute(K, 1)); g.setIndex(new THREE.BufferAttribute(I, 1)); return new THREE.Mesh(g, mat);
+    for (let i = 0; i < k.K.length; i++) { const j = i * 3; put(k.P[j], k.P[j + 1], k.P[j + 2], k.N[j], k.N[j + 1], k.N[j + 2], Math.min(1, k.C[j]), Math.min(1, k.C[j + 1]), Math.min(1, k.C[j + 2]), k.K[i]); } for (const i of k.I) I[q++] = i; yield;
+    for (const s of L) { const o = v; write(s, put); for (const i of s.b.I) I[q++] = o + i; yield; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 4, true)); g.setAttribute('aC', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aK', new THREE.BufferAttribute(K, 1)); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return new THREE.Mesh(g, mat);
   }
 }

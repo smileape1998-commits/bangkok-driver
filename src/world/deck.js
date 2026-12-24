@@ -1,6 +1,6 @@
 /* ทางยกระดับสองล้อ: พื้น ขอบกั้น คาน เสา ทางขึ้นลง วิ่งข้ามถนนในเมืองได้ เสาไม่ลงบนผิวถนน
    ถนนพื้นดินกว้างเกินเสาเดี่ยว ใช้โครงคร่อมถนนแทน */
-import { THREE, solid, city, rgb } from './core.js';
+import { THREE, solid, city, rgb, cast } from './core.js';
 import { Clay } from './clay.js';
 import { kit, into } from './dress.js';
 const LOW = 3.3, EDGE = .3, SLAB = .9, BEAM = 1.7;   /* เตี้ยกว่า LOW = ทึบถึงพื้น, ความกว้างขอบกั้น, ความหนาพื้น, ท้องคาน */
@@ -55,7 +55,7 @@ export function makeDeck(roads, list, low, wet, taken) {
       for (const g of gates) { const k = at(g.x), f = [Math.sin(g.yaw), Math.cos(g.yaw)]; if (nice) into(k, 'gantry', g.x, 0, g.z, { yaw: g.yaw }); else { for (const o of [-1, 1]) k.box(g.x + Math.cos(g.yaw) * o * 5.4, 0, g.z - Math.sin(g.yaw) * o * 5.4, .5, 6.6, .5, '#e4e6ee'); k.box(g.x, 5.1, g.z, 11.4, 1.5, .5, '#2f4bd8', { yaw: g.yaw, k: 2 }); } for (const o of [1, -1]) signs.push([[g.x + f[0] * o * .27, 5.28, g.z + f[1] * o * .27], g.yaw + (o > 0 ? 0 : Math.PI), 7.2, 1.13, 16]); glow.flat(g.x, g.y + .3, g.z, 18, 18, '#8fa4ff'); }
       for (const c of list) for (const [n, dir] of [[c.a, 1], [c.b, -1]]) if (nice && n.y < 1) for (const d of [11.4, 13.6, 15.8]) for (const o of [-1, 1]) { const q = c.line.at((dir > 0 ? 0 : c.line.len) + dir * d, o * 4.95); if (!low.some(e => seg(q.x, q.z, e.a, e.b) < e.w + .4)) into(P(q.x, q.z), 'bollard', q.x, .1, q.z); }
       if (nice) for (const c of list) for (let s = 34, i = 0; s < c.line.len - 20; s += 34, i++) { const o = i % 2 ? 1 : -1, q = c.line.at(s, o * (c.w + .15)), m = c.line.at(s, 0); if (q.y < 5) continue; into(at(q.x), 'lamp', q.x, q.y + 1, q.z, { yaw: Math.atan2(m.x - q.x, m.z - q.z), s: .56 }); const u = c.line.at(s, o * 2.4); glow.flat(u.x, u.y + .3, u.z, 9, 12, '#ffd9a0', { yaw: Math.atan2(q.dx, q.dz) }); }
-      const two = m => new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: m.uniforms, defines: { ...m.defines }, side: THREE.DoubleSide }), whole = two(solid), holed = two(city), M = K.filter(k => k.P.length).map(k => { const m = k.mesh(whole); m.layers.enable(1); return m; });
+      const two = m => new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: m.uniforms, defines: { ...m.defines }, side: THREE.DoubleSide }), whole = two(solid), holed = two(city), M = K.filter(k => k.P.length).map((k, i) => cast(k.mesh(whole), i));
       return { meshes: M, set(on) { for (const m of M) m.material = on ? whole : holed; } };
     }
   };
