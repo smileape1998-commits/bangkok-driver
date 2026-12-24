@@ -3,6 +3,7 @@
 import bpy, bmesh, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import pack
 src = bpy.data.filepath; out = os.path.join(os.path.dirname(src), '..', 'src', 'assets', os.path.splitext(os.path.basename(src))[0] + '.glb')
+if 'โครง' in bpy.data.objects: import pack_folk; pack_folk.export(out); sys.exit()   # คนที่มีโครงกระดูก
 dg = bpy.context.evaluated_depsgraph_get(); done = []
 for c in list(bpy.context.scene.collection.children):
     made = []

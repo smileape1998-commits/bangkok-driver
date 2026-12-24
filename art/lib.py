@@ -1,7 +1,7 @@
 """ชุดเครื่องมือปั้นที่ทุก build_*.py ใช้ร่วมกัน
 พิกัดเดียวกับเกม: x ขวา, y สูง, -z หน้า หน่วยเมตร (P() แปลงเป็นแกนของ Blender)
 วัสดุ: ชื่อใน COL หรือเขียน '#rrggbb/ผิว' ได้เลย เลขผิวดูหัวไฟล์ src/world/glsl.js"""
-import bpy, math, os
+import bpy, math, os, re
 from mathutils import Vector
 import bmesh
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,4 +96,21 @@ def pod(name, c, s, mat, e=2.6, yaw=0, pitch=0, n=8):
         rows.append(row)
     return grid(name, rows, mat, sub=1)
 
+def borrow(src, names, m):
+    """ยกชิ้นจาก .blend อีกไฟล์มาไว้ในชิ้นปัจจุบัน  m = เมทริกซ์วางใหม่ (แกน Blender)"""
+    old, cols, mats = set(bpy.data.objects), set(bpy.data.collections), set(bpy.data.materials)
+    with bpy.data.libraries.load(os.path.join(HERE, src + '.blend')) as (_, b): b.collections = list(names)
+    for q in set(bpy.data.materials) - mats: q.name = '~' + re.sub(r'(\*[\d.]+)?(\.\d{3})?$', '', q.name)   # 'hair*.9.001' -> 'hair'
+    for c in b.collections:
+        for o in [o for o in c.objects if o.type == 'MESH']:
+            me = o.data.copy(); me.transform(m @ o.matrix_world); bm = bmesh.new(); bm.from_mesh(me)
+            if bm.verts.layers.deform.active: bm.verts.layers.deform.remove(bm.verts.layers.deform.active)
+            bm.to_mesh(me); bm.free()
+            for a in list(me.color_attributes): me.color_attributes.remove(a)
+            for i, q in enumerate(me.materials): me.materials[i] = MAT_(re.sub(r'\.\d{3}$', '', q.name[1:]))
+            group.objects.link(bpy.data.objects.new(o.name.split('.')[0] + ' ' + c.name, me))
+    for o in set(bpy.data.objects) - old:
+        if o.name not in group.objects: bpy.data.objects.remove(o)
+    for c in set(bpy.data.collections) - cols: bpy.data.collections.remove(c)
+    bpy.ops.outliner.orphans_purge(do_recursive=True)
 def save(name): bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, name + '.blend'), compress=True)

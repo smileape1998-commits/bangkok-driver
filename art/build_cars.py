@@ -1,4 +1,4 @@
-"""รถในถนน -> art/cars.blend (sedan, taxi, pickup, tuktuk, bus, moto, parked, stall, signal)
+"""รถในถนน -> art/cars.blend (sedan, taxi, pickup, tuktuk, bus, moto, moto_man, parked, stall, signal)
 คำเตือน: รันแล้วทับ cars.blend ถ้าแก้โมเดลด้วยมือไปแล้ว ใช้ export.py อย่างเดียว
 หนึ่งคันวาดเป็นก้อนเดียวหลายสิบคัน จึงคุมสามเหลี่ยม: sub=0 ทั้งไฟล์ ตำแหน่งไฟต้องตรงกับ LAMPS ใน src/world/models.js"""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -426,7 +426,8 @@ def rider():
     # กระเป๋าสะพายหลัง
     L([ring(0, y, z, w, d, n=8, e=4, plane='y') for y, z, w, d in ((.98, .35, .22, .1), (1.02, .345, .26, .15), (1.22, .285, .26, .15), (1.29, .255, .18, .08))], '#2b3350/0'); box((0, 1.1, .405), (.18, .1, .03), '#ffc94a/0', pitch=.28)
     for s in (-1, 1): T([(s * .1, 1.28, .22), (s * .11, 1.375, .1), (s * .125, 1.3, .0)], .014, '#2b3350/0', n=4)
-part('moto'); bike('#d9434a/8', False); rider()
+part('moto'); bike('#d9434a/8', False)
+part('moto_man'); rider()   # คนขี่แบบก้อนเดียว ใช้เมื่อโหลดคนชุดใหม่ (folk.glb) ไม่ได้
 part('parked'); bike('#ffffff/9', True)
 
 # ---------------------------------------------------------------- ของแต่งรถเสีย วางทับเก๋ง

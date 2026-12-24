@@ -2,9 +2,15 @@
    aK: 0 ด้าน, 1 ผนังมีหน้าต่าง, 2 เรืองตอนกลางคืน, 3 ผิวถนน (เปียกได้), 4 สว่างตลอด, 5 สีตัวรถตามคัน, 6 ไฟเบรก, 7 สว่างตามสีคัน, 8 สีเงา, 9 สีเงาตามคัน, 10 กระจก, 11 โครเมียม */
 export const cityV = `
 attribute vec3 aC; attribute float aK; attribute vec2 aU;
+#ifdef MAN
+attribute vec3 aB; uniform vec4 uMan[36];   // กระดูกคนขี่ (rider.js)
+#endif
 varying vec3 vC, vW, vN; varying float vK, vZ; varying vec2 vU;
 void main() {
   vec4 p = vec4(position, 1.); vec3 n = normal; vC = aC;
+  #ifdef MAN
+    int i = int(aB.x + .5) * 3, j = int(aB.y + .5) * 3; vec4 a = mix(uMan[i], uMan[j], aB.z), b = mix(uMan[i + 1], uMan[j + 1], aB.z), c = mix(uMan[i + 2], uMan[j + 2], aB.z); p = vec4(dot(a, p), dot(b, p), dot(c, p), 1.); n = vec3(dot(a.xyz, n), dot(b.xyz, n), dot(c.xyz, n));
+  #endif
   #ifdef USE_INSTANCING
     p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
   #endif
@@ -13,6 +19,17 @@ void main() {
   #endif
   p = modelMatrix * p; vN = mat3(modelMatrix) * n; vW = p.xyz; vK = aK; vU = aU;
   p = viewMatrix * p; vZ = -p.z; gl_Position = projectionMatrix * p;
+}`;
+/* คน (folk.js): กระดูกและสีของแต่ละคนอยู่ในภาพข้อมูลคนละแถว ข้อละ 3 จุด ต่อด้วยสี 6 ช่อง aT = ช่องสี (0 = สีของตัวเอง) */
+export const folkV = `
+attribute vec3 aC; attribute float aK, aT; attribute vec4 aJ, aW; uniform highp sampler2D uBody;
+#include <batching_pars_vertex>
+varying vec3 vC, vW, vN; varying float vK, vZ; varying vec2 vU;
+void main() {
+  int row = int(getIndirectIndex(gl_DrawID) + .5) / FOLK_SLOTS; vec4 a = vec4(0.), b = a, c = a;
+  for (int i = 0; i < 4; i++) { float w = aW[i]; if (w > 0.) { int j = int(aJ[i] + .5) * 3; a += w * texelFetch(uBody, ivec2(j, row), 0); b += w * texelFetch(uBody, ivec2(j + 1, row), 0); c += w * texelFetch(uBody, ivec2(j + 2, row), 0); } }
+  vec4 p = vec4(position, 1.); p = vec4(dot(a, p), dot(b, p), dot(c, p), 1.); vN = vec3(dot(a.xyz, normal), dot(b.xyz, normal), dot(c.xyz, normal)); vW = p.xyz; vK = aK; vU = vec2(0.);
+  vC = aC * 1.25; if (aT > .5) vC *= texelFetch(uBody, ivec2(FOLK_TINT + int(aT + .5), row), 0).rgb; p = viewMatrix * p; vZ = -p.z; gl_Position = projectionMatrix * p;
 }`;
 export const cityF = `
 precision highp float;
@@ -55,6 +72,11 @@ void main() {
   else if (k == 10.) { c = c * light * .5 + env(R) * (.3 + .7 * fr) + uSun * pow(max(0., dot(R, uDir)), 160.) * sh * 3.; }
   else if (k == 11.) { c *= env(R) * 1.25 + .1 + uSun * pow(max(0., dot(R, uDir)), 40.) * sh * 1.6; }
   else c *= light;
+  #ifdef FOLK
+    /* คน: ผิวอมแดดนุ่มๆ (12) ผมเป็นวงเงา (13) และขอบตัวรับแสงฟ้า ให้เด่นจากฉาก */
+    if (k == 0. || k > 11.5) { vec3 V = normalize(cameraPosition - vW); float d = dot(n, uDir), lit = smoothstep(-.45, 1., d) * mix(.35, 1., sh); light = mix(uGnd, uSky, up) * mix(.86, 1., sh) + uSun * 1.12 * lit; if (k == 12.) light *= mix(vec3(1.1, .94, .9), vec3(1.), smoothstep(-.2, .5, d * sh)); c = vC * light;
+      float rim = pow(1. - max(0., dot(n, V)), 3.); c += rim * (.35 + .65 * up) * (uSky * .3 + uFog * .12) * (k == 13. ? .5 : 1.); if (k == 13.) { vec3 s = normalize(cross(n, cross(vec3(0., 1., 0.), n)) + n * .22), h = normalize(uDir + V); float t = dot(s, h); c += (uSun + uSky * .35) * pow(max(0., 1. - t * t), 26.) * .2 * smoothstep(-.3, .4, d) * mix(.4, 1., sh); } }
+  #endif
   gl_FragColor = vec4(mix(c, uFog, smoothstep(uNear, uFar, vZ)), 1.);
 }`;
 /* แผ่นเรืองแสงบนพื้น: แสงไฟถนน ไฟหน้า เงาใต้รถ จุดหมาย */

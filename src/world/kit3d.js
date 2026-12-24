@@ -7,7 +7,7 @@ const LIB = {}, READ = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array,
 const MAT = { dark: ['#1e2029', 8], matte: ['#26282f', 0], rubber: ['#1a1b21', 0], seat: ['#23242c', 0], piping: ['#6a6f7e', 0], chrome: ['#c8cdd8', 11], metal: ['#4a4e5c', 8], alloy: ['#8e94a3', 8], spring: ['#d8463f', 8], amber: ['#ff9d2a', 8], lamp: ['#fff7de', 4], lens: ['#eef1f6', 11], tail: ['#d81f1f', 6], plate: ['#f4f5f8', 0], ink: ['#23252f', 0], mirror: ['#dfe6f2', 11], disc: ['#b9bfcc', 11], glass: ['#28303f', 10] };
 
 function parse(buf) {
-  const v = new DataView(buf), n = v.getUint32(12, true), g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n))), bin = 28 + n, out = {};
+  const v = new DataView(buf), n = v.getUint32(12, true), g = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, n))), bin = 28 + n, out = {}; if (g.folk) return { $: g.folk, bin: buf.slice(bin) };   // ไฟล์คน folk.js อ่านต่อเอง
   const get = i => { const a = g.accessors[i], b = g.bufferViews[a.bufferView]; return new READ[a.componentType](buf.slice(bin + (b.byteOffset || 0) + (a.byteOffset || 0)), 0, a.count * SIZE[a.type]); };
   const x = g.extras, [k, lo] = x?.pack || [2000, -8.192], pos = i => x ? Float32Array.from(get(i), v => v / k + lo) : get(i), nor = i => x ? Float32Array.from(get(i), v => (v - 127) / 127) : get(i);
   for (const o of g.nodes) if (o.mesh !== undefined) out[o.name.replace('part_', '')] = g.meshes[o.mesh].primitives.map(p => ({ m: g.materials[p.material].name, P: pos(p.attributes.POSITION), N: nor(p.attributes.NORMAL), I: get(p.indices) }));
@@ -28,7 +28,7 @@ const URLS = Object.fromEntries(Object.entries(FILES).map(([p, u]) => [p.match(/
 /* ตัวถังที่ผู้เล่นยังไม่ได้ใช้ โหลดตามหลังเกมเริ่ม เกมจึงเปิดเร็วขึ้น */
 let spare = []; export const loadAll = (body, step, ms = 9000) => { tell = step; spare = ['scoot', 'classic'].filter(b => b !== body && URLS[b]); return Promise.race([fetchAll(Object.keys(URLS).filter(n => !spare.includes(n))), new Promise(r => setTimeout(r, ms))]); };
 export const loadRest = () => { tell = null; return fetchAll(spare); };
-export const has = name => !!LIB[name];
+export const has = name => !!LIB[name], raw = name => LIB[name];
 
 /* ตัดสามเหลี่ยมตามระนาบ เพื่อให้ขอบลายคมโดยไม่ต้องใช้ texture จุดหนึ่งคือ [x, y, z, nx, ny, nz] */
 function split(T, f) {
@@ -36,7 +36,7 @@ function split(T, f) {
     for (const s of [1, -1]) { const q = []; for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, a = d[i] * s, b = d[j] * s; if (a >= 0) q.push(t[i]); if (a > 0 && b < 0 || a < 0 && b > 0) { const u = a / (a - b); q.push(t[i].map((x, k) => x + (t[j][k] - x) * u)); } } for (let i = 1; i < q.length - 1; i++) out.push([q[0], q[i], q[i + 1]]); } } return out;
 }
 /* '#rrggbb/8' เป็นชื่อวัสดุ = ใช้สีและผิวตามนั้นตรงๆ */
-const named = m => m[0] === '#' ? [m.slice(0, 7), +m.slice(8) || 0] : MAT[m.replace(/\.\d+$/, '')] || ['#ff00ff', 4];
+export const named = m => m[0] === '#' ? [m.slice(0, 7), +m.slice(8) || 0] : MAT[m.replace(/\.\d+$/, '')] || ['#ff00ff', 4];
 /* วางชิ้นส่วนลงใน Clay ที่มีอยู่ (ใช้ใน k.put ได้) paint(ชื่อวัสดุ) คืน [สี, ผิว] หรือ [ฟังก์ชันสีตามตำแหน่ง, ผิว, รายการระนาบตัด] หรือ null = ตามชื่อวัสดุ */
 export function stamp(k, name, part, paint = () => null, z = 0) {
   for (const { m, P, N, I } of LIB[name][part]) {

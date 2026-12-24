@@ -3,6 +3,7 @@
 import { GL, Kit, mat, rgb, seeded } from './core.js';
 import { Line, carve, outside, within } from './line.js';
 import { kit, into } from './dress.js';
+import { scene } from './routine.js';
 export const SEA = -1.5;
 const seg = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a.x - dx * t, z - a.z - dz * t); };
 /* ผิวน้ำ: ริ้วคลื่นสองชั้น สะท้อนฟ้า ยอดคลื่นสว่าง ประกายแดด ไฟเมืองตอนกลางคืน และเงาของสะพาน เย็นย่ำน้ำย้อมสีฟ้ายามเย็น */
@@ -71,7 +72,7 @@ export function makeWater(roads, ground, ramps = []) {
         const p = S[i], q = S[i + 1], mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], wide = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]), at = (u, k) => mix(mix(p.a, q.a, u), mix(p.b, q.b, u), k), lay = (k0, k1, y, c) => { const L = [at(0, k0), at(0, k1), at(1, k1), at(1, k0)]; if (p.side < 0) L.reverse(); flat(G, ...L, y, c); };
         if (wide < 1.4) { lay(0, 1, .055, '#cdb898'); continue; } const bed = wide > 4.5, g0 = bed ? .1 : 0, g1 = bed ? .72 : 0; lay(0, 1, .05, shade('#d8c4a6', i % 2 ? 1 : .96)); if (bed && i % 6 !== 5) lay(g0, g1, .058, shade('#8fb765', i % 2 ? 1 : .95));   /* เว้นทางเดินเชื่อมเป็นช่วง */
         const ox = (p.b[0] - p.a[0]) / wide, oz = (p.b[1] - p.a[1]) / wide, yaw = Math.atan2(ox, oz); if (i % 2 === 0 && wide > 2.6) { const [x, z] = at(.5, bed ? .36 : .5); if (ok(x, z, 1.2)) tree(x, z, p.w.river ? .95 + r() * .25 : .85 + r() * .2, i % 6 === 2); }
-        if (nice && i % 3 === 1) { const [x, z] = at(.5, bed ? .82 : .8); if (ok(x, z, 1)) near(x, z).add('bench', x, .06, z, { yaw, s: .95 }); } if (nice && bed && i % 4 === 3) { const [x, z] = at(.4, .2); if (ok(x, z, 1)) near(x, z).add('bush', x, .05, z, { s: .85, yaw: r() * 6, leaf: pick(['#5f9e4a', '#6aa844']) }); }
+        if (nice && i % 3 === 1) { const [x, z] = at(.5, bed ? .82 : .8); if (ok(x, z, 1)) { near(x, z).add('bench', x, .06, z, { yaw, s: .95 }); scene({ x, y: 0, z, yaw }, [-.55, .55].map(a => ['bench', a, -.12, 0, { seat: .6, open: 1 }]), { zone: x < -174 ? 'yaowarat' : 'siam' }); } } if (nice && bed && i % 4 === 3) { const [x, z] = at(.4, .2); if (ok(x, z, 1)) near(x, z).add('bush', x, .05, z, { s: .85, yaw: r() * 6, leaf: pick(['#5f9e4a', '#6aa844']) }); }
         if (nice && i % 9 === 4) { const [x, z] = at(.5, .86); if (ok(x, z, 1.4)) near(x, z).add('bin', x + 2, .06, z, { yaw, tint: '#3f8f6a' }); }
       }
       /* สะพาน */

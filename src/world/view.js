@@ -28,7 +28,7 @@ function clear(b, a, r) { const sx = Math.sin(a), sz = Math.cos(a); for (let d =
 
 export function mount(S) { if (stage) garage(S, false);   // เมืองสร้างครั้งเดียว ที่เหลือเปลี่ยนตามกะ
   if (!city) { city = buildCity(S.roads); scene.add(city.group); places = buildPlaces(S.roads); land = buildLand(S.roads); spots = buildSpots(S.roads); scene.add(places.group, land.group, spots.group); bike = makeBike({ look: save.look }); scene.add(bike.group); }
-  if (dyn) { scene.remove(dyn); dyn.traverse(o => { if (o.geometry) o.geometry.dispose(); o.material?.uniforms?.uMap?.value.dispose(); }); } dyn = new THREE.Group(); traffic = makeTraffic(S.cars, S.roads); life = makeLife(S); dyn.add(traffic.group, life.group); const b = barriers(S.roads); if (b) dyn.add(b); scene.add(dyn); yaw = S.bike.yaw; cloud = S.sky.cloud; fall = S.sky.rain ? 1 : 0; dist = 1;
+  if (dyn) { life.leave(); scene.remove(dyn); dyn.traverse(o => { if (o.geometry) o.geometry.dispose(); o.material?.uniforms?.uMap?.value.dispose(); }); } dyn = new THREE.Group(); traffic = makeTraffic(S.cars, S.roads); life = makeLife(S, bike); dyn.add(traffic.group, life.group); const b = barriers(S.roads); if (b) dyn.add(b); scene.add(dyn); yaw = S.bike.yaw; cloud = S.sky.cloud; fall = S.sky.rain ? 1 : 0; dist = 1;
   gl.compile(scene, cam);   // แปล shader ให้ครบตั้งแต่ตอนโหลด ของที่โผล่ทีหลังจะได้ไม่สะดุด
 }
 export const wear = list => bike.wear(list), dress = look => bike.dress(look), critter = k => life[k]();   // ของแต่งรถ และหมา/นกในมุมลับ

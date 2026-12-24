@@ -2,6 +2,7 @@
    ผนัง พื้นร้าน และเสาไฟอยู่ในก้อนที่เห็นตลอด ส่วนรายละเอียดอยู่ในช่องใกล้ตัว (Cell) สุ่มด้วยเลขชุดของตัวเอง ผังเมืองจึงไม่ขยับ */
 import { rgb, seeded } from './core.js';
 import { into } from './dress.js';
+import { scene, stall, wall as block } from './routine.js';
 const G = 3.4, BAND = 1, F0 = G + BAND, FL = 3, IN = 1.4, CREAM = '#f3ead8';
 /* สีหลังร้านที่เห็นจากไกล และเรืองตอนกลางคืน */
 const BACK = { gold: '#d24a34', noodle: '#ffe0aa', glass: '#eaf4ff', market: '#ffdc96', general: '#fff0cc', cafe: '#f5bf86', mall: '#fff4e6', lobby: '#ffe2b4', gate: '#e8c79a', half: '#ffe6b8' };
@@ -88,18 +89,18 @@ export function makeBlocks({ P, near, glow, signs, PAL }) {
   const street = (list, roads, who, ok) => {
     r = seeded(90210); const free = (x, z) => !who.has(x, z) && ok(x, z);
     for (const c of list) for (const side of [-1, 1]) for (let s = 9 + r() * 5, L = c.line; s < L.len - 9; s += 5.5 + r() * 6) {
-      const m = L.at(s), zone = roads.zone(m.x), q = r(), yaw = Math.atan2(side * m.dz, -side * m.dx), curb = q < .55, o = side * (c.w + (curb ? .95 : 2.7)), a = L.at(s, o); if (!free(a.x, a.z)) continue; const N = near(a.x, a.z), put = (part, ds, off, op) => { const p = L.at(s + ds, o + side * off); if (free(p.x, p.z)) { N.add(part, p.x, .1, p.z, { yaw, ...op }); who.add(p.x, p.z); } };
+      const m = L.at(s), zone = roads.zone(m.x), q = r(), yaw = Math.atan2(side * m.dz, -side * m.dx), curb = q < .55, o = side * (c.w + (curb ? .95 : 2.7)), a = L.at(s, o); if (!free(a.x, a.z)) continue; const N = near(a.x, a.z), put = (part, ds, off, op) => { const p = L.at(s + ds, o + side * off); if (free(p.x, p.z)) { N.add(part, p.x, .1, p.z, { yaw, ...op }); who.add(p.x, p.z); block(p.x, p.z, .36); } };
       if (q < .2) for (const i of [-1.3, 0, 1.3]) put('bollard', i, 0); else if (q < .34) put('bin', 0, 0, { tint: pick(['#3f8f6a', '#e0a83c', '#3f7fd6']) }); else if (q < .55) { put('planter', 0, .1); if (zone === 'sukhumvit') put('planter', 1.5, .1); }
-      else if (zone === 'siam' ? q < .62 : q < .82) { const col = pick(['#d8433c', '#3f7fd6', '#f06a8a']); put('table', 0, 0, { s: 1.1, yaw: yaw + r() }); for (const [u, v] of [[.85, .1], [-.85, -.1]]) { const t = L.at(s + u, o + side * v); if (ok(t.x, t.z)) N.add('stool', t.x, .1, t.z, { tint: col, s: 1.1 }); } who.add(a.x, a.z); } else put(pick(['pot', 'aboard', 'cooler', 'pot', 'crates']), 0, .1, { tint: pick(['#d8433c', '#3f7fd6']) });
+      else if (zone === 'siam' ? q < .62 : q < .82) { const col = pick(['#d8433c', '#3f7fd6', '#f06a8a']); put('table', 0, 0, { s: 1.1, yaw: yaw + r() }); const sit = []; for (const [u, v] of [[.85, .1], [-.85, -.1]]) { const t = L.at(s + u, o + side * v); if (!ok(t.x, t.z)) continue; N.add('stool', t.x, .1, t.z, { tint: col, s: 1.1 }); sit.push(['diner', -side * v, u, u > 0 ? Math.PI : 0, { seat: .617 }]); } scene({ x: a.x, y: 0, z: a.z, yaw: Math.atan2(m.dx, m.dz) }, sit, { zone }); for (const i of [-.85, 0, .85]) { const t = L.at(s + i, o); block(t.x, t.z, .4); } who.add(a.x, a.z); } else put(pick(['pot', 'aboard', 'cooler', 'pot', 'crates']), 0, .1, { tint: pick(['#d8433c', '#3f7fd6']) });
     }
   };
   /* เสาไฟถนน: q = โคนเสา m = จุดบนถนนที่แขนชี้ไป */
-  const lamp = (q, m, soi) => { const l = Math.hypot(m.x - q.x, m.z - q.z), k = soi ? 1 : 2.8, a = soi ? 13 : 22; into(P(q.x, q.z), soi ? 'lamp_soi' : 'lamp', q.x, 0, q.z, { yaw: Math.atan2(m.x - q.x, m.z - q.z) }); glow.flat(q.x + (m.x - q.x) / l * k, .25, q.z + (m.z - q.z) / l * k, a, a, soi ? '#ffd9a0' : '#ffc98a'); };
+  const lamp = (q, m, soi) => { block(q.x, q.z, .2); const l = Math.hypot(m.x - q.x, m.z - q.z), k = soi ? 1 : 2.8, a = soi ? 13 : 22; into(P(q.x, q.z), soi ? 'lamp_soi' : 'lamp', q.x, 0, q.z, { yaw: Math.atan2(m.x - q.x, m.z - q.z) }); glow.flat(q.x + (m.x - q.x) / l * k, .25, q.z + (m.z - q.z) / l * k, a, a, soi ? '#ffd9a0' : '#ffc98a'); };
   /* เสาไฟฟ้า ขดสาย หม้อแปลง และสายระหว่างเสา */
-  const pole = (q, yaw, box) => { into(P(q.x, q.z), 'pole', q.x, 0, q.z, { yaw }); const N = near(q.x, q.z); N.add('tangle', q.x, 0, q.z, { yaw: yaw + Math.PI }); if (box) N.add('trafo', q.x, 0, q.z, { yaw }); };
+  const pole = (q, yaw, box) => { block(q.x, q.z, .24); into(P(q.x, q.z), 'pole', q.x, 0, q.z, { yaw }); const N = near(q.x, q.z); N.add('tangle', q.x, 0, q.z, { yaw: yaw + Math.PI }); if (box) N.add('trafo', q.x, 0, q.z, { yaw }); };
   const wires = (a, b, soi) => cables(P(b.x, b.z), a, b, soi ? [[0, 5.9, .3, .05], [.22, 5.6, .5, .08], [-.2, 5.5, .75, .06]] : [[-.9, 8.2, .35, .04], [-.3, 8.2, .3, .04], [.3, 8.2, .4, .04], [.9, 7.2, .4, .04], [-.1, 5.6, .65, .13], [.14, 5.35, .95, .1], [.05, 5.2, 1.2, .07]], -b.dz, b.dx);
   /* รถเข็น: big = จุดรับส่งของกิน */
-  const cart = (x, z, yaw, c, grill, big = false) => { const N = near(x, z), s = big ? 1.18 : 1, w = (a, b) => [x + a * Math.cos(yaw) + b * Math.sin(yaw), z - a * Math.sin(yaw) + b * Math.cos(yaw)]; N.add(grill ? 'cart_grill' : 'cart_glass', x, .1, z, { yaw, s, tint: c }); N.add('umbrella', x, .1, z - (big ? .01 : 0), { yaw, s: big ? 1.2 : 1, tint: c }); for (const [a, b] of big ? [[-1.9, .3], [-2.4, -.3]] : [[1.6, 0]]) { const [u, v] = w(a, b); N.add('stool', u, .1, v, { tint: big || !grill ? '#d8433c' : '#3f7fd6' }); } };
+  const cart = (x, z, yaw, c, grill, big = false, id = null, zone = 'siam') => { stall(x, z, yaw, { grill, big, id, zone }); const N = near(x, z), s = big ? 1.18 : 1, w = (a, b) => [x + a * Math.cos(yaw) + b * Math.sin(yaw), z - a * Math.sin(yaw) + b * Math.cos(yaw)]; N.add(grill ? 'cart_grill' : 'cart_glass', x, .1, z, { yaw, s, tint: c }); N.add('umbrella', x, .1, z - (big ? .01 : 0), { yaw, s: big ? 1.2 : 1, tint: c }); for (const [a, b] of big ? [[-1.9, .3], [-2.4, -.3]] : [[1.6, 0]]) { const [u, v] = w(a, b); N.add('stool', u, .1, v, { tint: big || !grill ? '#d8433c' : '#3f7fd6', s: 1.12 }); } };
   const rest = (x, z, yaw) => into(P(x, z), 'rest', x, .02, z, { yaw, tint: '#2f9a80' });
   return { house, side, street, tree, palm, lamp, pole, wires, cart, rest };
 }

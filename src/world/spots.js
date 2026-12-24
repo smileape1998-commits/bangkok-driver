@@ -3,6 +3,7 @@
 import { THREE, GL, U, mat, city, rgb, Kit, calm } from './core.js';
 import { puff } from './fx.js';
 import { has, piece } from './kit3d.js';
+import { ready, scene } from './routine.js';
 import PLACES from '../data/places.json' with { type: 'json' };
 const MINE = PLACES.spots.filter(p => p.id !== 'pier' && p.id !== 'hall');
 /* แนวหน้าร้าน: จุดกลางขอบหน้า และทิศหันเข้าถนน (หน้าโมเดลคือ +z) */
@@ -67,7 +68,7 @@ function base(part) {
 /* รวมตึกกับชิ้นเล็กเป็นก้อนเดียว */
 const ONE = [1, 1, 1];
 function raise(id) {
-  const b = base(id), L = [{ b, x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, tint: ONE }, ...b.use.map(u => ({ ...u, b: base(u.part) }))], n = L.reduce((s, q) => s + q.b.n, 0), m = L.reduce((s, q) => s + q.b.I.length, 0);
+  const b = base(id), L = [{ b, x: 0, y: 0, z: 0, yaw: 0, w: 1, h: 1, tint: ONE }, ...b.use.filter(u => u.part !== 'guy' || !ready()).map(u => ({ ...u, b: base(u.part) }))], n = L.reduce((s, q) => s + q.b.n, 0), m = L.reduce((s, q) => s + q.b.I.length, 0);
   const P = new Float32Array(n * 3), N = new Int8Array(n * 4), C = new Uint8Array(n * 4), K = new Uint8Array(n), T = new Float32Array(n * 2), I = new (n > 65535 ? Uint32Array : Uint16Array)(m); let o = 0, q = 0;
   L.forEach(({ b, x, y, z, yaw, w, h, tint }, nth) => {
     const c = Math.cos(yaw), s = Math.sin(yaw), d = Math.min(w, h); for (let i = 0; i < b.n; i++) {
@@ -78,6 +79,15 @@ function raise(id) {
   const g = new THREE.BufferGeometry(), put = (name, a, size, norm) => g.setAttribute(name, new THREE.BufferAttribute(a, size, norm)); put('position', P, 3); put('normal', N, 4, true); put('aC', C, 4, true); put('aK', K, 1); put('aU', T, 2); g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return new THREE.Mesh(g, city);
 }
 
+/* คนหน้าร้าน พิกัดเดียวกับโมเดล (z 0 = แนวตึก, + = ทางเท้า) แต่ละวงเล็บคือกลุ่มที่คุยกัน [กิจวัตร, x, z, หัน, ใคร] */
+const PI = Math.PI, CROWD = {
+  gold: [[['keeper', -2.3, .9, .2, 'uncle2']], [['browse', 2.2, 1, PI, 'auntie2']]], hostel: [[['tourA', -3.5, .9, PI / 2], ['tourB', -1.9, .9, -PI / 2]]], herb: [[['keeper', 2.6, .8, -.3, 'uncle']]],
+  mall: [[['stand', -3.3, 1.5, 1, 'dress'], ['stand', -2.2, 1.6, -1.1, 'casual_f']], [['caller', 3.2, 1.6, 0, 'teen']]], tutor: [[['stand', 2.4, .9, 1, 'student'], ['stand', 3.4, .9, -1.1, 'student_m'], ['stand', 2.9, .3, 0, 'student']]],
+  cat: [[['browse', -2.7, 1, PI, 'student'], ['browse', -1.7, 1, PI, 'teen']]], campus: [[['stand', -3.4, 1.4, 1, 'student_m'], ['stand', -2.3, 1.5, -1, 'student'], ['stand', -2.8, .8, 0, 'student']], [['wait', 3, 1.6, -.2, 'student_m']]],
+  office: [[['wait', -3.2, 1.6, .2, 'office_f']], [['caller', 3.6, 1.6, 0, 'office_m']]], condo: [[['caller', 2.6, .9, 0, 'masked']]], gym: [[['warm', -2.4, .9, .1, 'sport']]], hospital: [[['stand', 3.6, 1.6, -.6, 'uncle2'], ['stand', 2.7, 1.7, .7, 'granny']]], mansion: [[['sweep', 2.7, 1, 0, 'auntie2']]]
+};
+/* คนที่ปั้นไว้ในตึก: รอลิฟต์ ค้างในลิฟต์ ยืนระเบียง */
+const INSIDE = { office: u => u.y > 3 ? 'stuck' : 'queue', hospital: () => 'queue', mansion: () => 'perch' };
 export function buildSpots(roads) {
   const group = new THREE.Group(); group.name = 'spots'; if (!has('spots')) return { group, tick() {} };
   const all = [], cells = [], quads = [], smoke = [], lamp = new Kit(); let last = 0;
@@ -85,7 +95,7 @@ export function buildSpots(roads) {
     let b; try { b = base(p.id); } catch { continue; } const f = place(roads, p), c = Math.cos(f.yaw), s = Math.sin(f.yaw), w = ([x, y, z]) => [f.x + x * c + z * s, y, f.z + z * c - x * s], m = raise(p.id); m.name = p.id; m.position.set(f.x, 0, f.z); m.rotation.y = f.yaw; m.layers.enable(1); group.add(m); all.push(m);
     for (const q of b.sign) { let e = cells.find(e => e.p === p && e.kind === q.kind && Math.abs(e.w / e.h / (q.w / q.h) - 1) < .02); if (!e) cells.push(e = { p, kind: q.kind, w: Math.round(q.w * PX), h: Math.round(q.h * PX) }); quads.push([e, q.q.map(w)]); }
     for (const [x, y, z, a, d, col] of b.glow) { const q = w([x, y, z]); lamp.flat(...q, a, d, col, { yaw: f.yaw }); }
-    for (const q of SMOKE[p.id] || []) smoke.push(w(q));
+    for (const q of SMOKE[p.id] || []) smoke.push(w(q)); const zone = roads.zone(f.x); for (const L of CROWD[p.id] || []) scene(f, L.map(([a, x, z, t, who]) => [a, x, z, t, who ? { who } : {}]), { zone }); const G = b.use.filter(u => u.part === 'guy'); if (G.length) scene(f, G.map(u => [INSIDE[p.id](u), u.x, u.z, u.yaw, { y: u.y, dry: 1 }]), { zone });
   }
   /* จัดป้ายลงภาพเดียว เรียงแถวจากสูงไปเตี้ย */
   const W = 2048; let x = 0, y = 0, row = 0; for (const c of [...cells].sort((a, b) => b.h - a.h)) { if (x + c.w > W) { x = 0; y += row + 4; row = 0; } c.x = x; c.y = y; x += c.w + 4; row = Math.max(row, c.h); } const H = Math.max(4, y + row), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const tex = new THREE.CanvasTexture(cv); tex.anisotropy = 8;

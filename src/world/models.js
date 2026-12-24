@@ -4,6 +4,7 @@ import { Clay, ring } from './clay.js';
 import { rgb } from './core.js';
 import { kit, into } from './dress.js';
 import { has, stamp } from './kit3d.js';
+import { ready } from './folk.js';
 const W = '#ffffff', DK = '#1d1f28', TY = '#1a1b21', MET = '#c3c9d6', GL = '#26313f', SKIN = '#c98d64', HS = 1.36;
 
 /* ล้อรถยนต์: ซุ้มล้อ ยาง และล้อแม็กห้าก้าน */
@@ -58,24 +59,16 @@ const moto = k => k.put({ s: 1.34 }, k => {
 });
 /* รุ่นจาก Blender (art/build_cars.py) โค้ดปั้นข้างบนเป็นตัวสำรองตอนโหลด GLB ไม่ได้ แท็กซี่ = เก๋งที่ครึ่งล่างทาสีที่สอง + ป้าย */
 const CREAM = '#ffdc62', two = m => m === '#fefefe/9' ? [CREAM, 8] : null;
-const GLB = { taxi: k => { stamp(k, 'cars', 'sedan', two); stamp(k, 'cars', 'taxi'); }, moto: k => k.put({ s: 1.34 }, k => stamp(k, 'cars', 'moto')),
-  tuktuk: k => { stamp(k, 'cars', 'tuktuk'); k.put({ y: .2, z: -.42, yaw: Math.PI, s: 1.24 }, k => human(k, { shirt: '#8fb7e0', sit: true, grip: true, lod: true })); } };
+const GLB = { taxi: k => { stamp(k, 'cars', 'sedan', two); stamp(k, 'cars', 'taxi'); }, moto: k => k.put({ s: 1.34 }, k => ready() ? stamp(k, 'cars', 'moto', m => m === '#d9434a/8' ? [W, 9] : null) : stamp(stamp(k, 'cars', 'moto'), 'cars', 'moto_man')),   /* คนขี่ชุดใหม่อยู่ใน routine.js */
+  tuktuk: k => { stamp(k, 'cars', 'tuktuk'); if (!ready()) k.put({ y: .2, z: -.42, yaw: Math.PI, s: 1.24 }, k => human(k, { shirt: '#8fb7e0', sit: true, grip: true, lod: true })); } };
 const car = (kind, old) => k => has('cars') ? (GLB[kind] || (k => stamp(k, 'cars', kind)))(k) : old(k);
 export const CARS = Object.fromEntries(Object.entries({ sedan, taxi, pickup, tuktuk, bus, moto }).map(([n, f]) => [n, car(n, f)]));
 /* ตำแหน่งไฟ: x ข้าง, y สูง, b ท้าย, f หน้า */
 export const LAMPS = { sedan: [.71, .75, 2.43, -2.42], taxi: [.71, .75, 2.43, -2.42], pickup: [.755, .87, 2.81, -2.82], tuktuk: [.54, .72, 1.76, -1.5], bus: [.925, .95, 4.93, -4.98], moto: [.1, .98, 1.18, -.8] };
 export const parked = (k, x, y, z, yaw, col) => k.put({ x, y, z, yaw, s: 1.34 }, k => has('cars') ? stamp(k, 'cars', 'parked', m => m === '#ffffff/9' ? [col, 8] : null) : moped(k, col, 8, true));
 
-/* คนจาก Blender: เลือกทรงผมกับเสื้อจากสีที่ส่งมา สีเดิมได้คนเดิมเสมอ หรือสั่งตรงด้วย who (0 ชาย, 1 ผมบ๊อบ, 2 มวยผม, 3 หางม้า) */
-const seedOf = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7), vivid = c => { const q = rgb(c); return Math.max(...q) - Math.min(...q) > .3; }, dye = (c, f) => rgb(c).map(v => v * f);
-function people(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin = SKIN, sit = false, grip = false, lod = false, kk = 0, legs = true, cap = false, apron = '', who } = {}) {
-  const T = lod ? '_lod' : '', y = sit ? -.42 : 0, w = cap || vivid(hat) ? 0 : who ?? [0, 1, 0, 2, 0, 3][seedOf(shirt + pants + hat) % 6], hd = cap || vivid(hat) ? 'cap' : ['short', 'bob', 'bun', lod ? 'bun' : 'tail'][w], m = { shirt: [shirt, kk], trim: [dye(shirt, .74), kk], pants: [pants, 0], shoe: [w ? '#8d5a4a' : '#e4e6ee', 0], sole: ['#7d8496', 0], skin: [skin, 0], hair: [hd === 'cap' ? '#2d2228' : hat, 0], hat: [hat, 8] }, p = n => m[n] || null;
-  k.put({ y }, k => { stamp(k, 'people', (w && !(lod && (sit || grip)) ? 'w_' : 'm_') + (grip ? 'grip' : sit ? 'sit' : 'stand') + T, p); stamp(k, 'people', 'head_' + hd + T, p); if (apron) k.blob(0, 1.04, .1, .3, .5, .06, apron, { n: 8, m: 4, e: 5 }); });
-  if (legs && sit) stamp(k, 'people', 'legs_sit' + T, p); else if (legs) for (const s of [-1, 1]) k.put({ x: s * .085, y: .88 }, k => limbLeg(k, pants, lod)); return k;
-}
-/* คน สูงราว 1.7 เมตร คูณ HS ให้เข้ากับสัดส่วนเมือง part: all = ทั้งตัว, body = ไม่มีขา (ใช้กับคนเดินที่ขาแกว่ง), leg = ขาเดียว */
-export function human(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin = SKIN, sit = false, grip = false, lod = false, kk = 0, legs = true, cap = false, apron = '', who } = {}) {
-  if (has('people')) return people(k, { shirt, pants, hat, skin, sit, grip, lod, kk, legs, cap, apron, who });
+/* คนสำรองตอนโหลด folk.glb ไม่ได้ สูงราว 1.7 เมตร คูณ HS ให้เข้ากับสัดส่วนเมือง part: all = ทั้งตัว, body = ไม่มีขา (ใช้กับคนเดินที่ขาแกว่ง), leg = ขาเดียว */
+export function human(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin = SKIN, sit = false, grip = false, lod = false, kk = 0, legs = true, cap = false, apron = '' } = {}) {
   const n = lod ? 6 : 9, y = sit ? -.42 : 0, z0 = 0, T = (Y, z, w, d) => ring(0, Y + y, z, w, d, { n, e: 2.6, plane: 'y' });
   k.loft([T(.84, z0, .3, .2), T(.95, z0, .31, .21), T(1.12, z0, .3, .2), T(1.34, z0 - .01, .39, .22), T(1.43, z0 - .02, .32, .17), T(1.48, z0 - .02, .13, .12)], shirt, { k: kk }); if (apron) k.blob(0, 1.04 + y, .1, .3, .5, .06, apron, { n: 8, m: 4, e: 5 });
   for (const s of [-1, 1]) { const el = grip ? [s * .27, 1.12 + y, .14] : [s * .245, 1.12 + y, -.01], h = grip ? [s * .24, 1.1 + y, .4] : sit ? [s * .14, .96 + y, .24] : [s * .235, .88 + y, .07]; k.path([[s * .185, 1.37 + y, -.015], [(s * .2 + el[0]) / 2, 1.26 + y, -.015], el], [.055, .054, .046], shirt, { n: lod ? 5 : 7, k: kk, round: !lod }); k.path([el, h], [.036, .028], skin, { n: 5 }); k.blob(h[0], h[1] - .03, h[2] + .01, .055, .09, .06, skin, { n: 6, m: 4 });
@@ -84,7 +77,7 @@ export function human(k, { shirt = W, pants = '#39405c', hat = '#2d2228', skin =
   k.blob(0, 1.665 + y, -.025, .215, .19, .215, hat, { n: lod ? 8 : 12, m: 5, pitch: .22, k: cap ? 8 : 0 }); if (cap) k.blob(0, 1.68 + y, .13, .18, .02, .13, hat, { n: 8, m: 3, k: 8 }); return k;
 }
 /* ขาหนึ่งข้าง จุดหมุนอยู่ที่สะโพก */
-export function limbLeg(k, pants = '#39405c', lod = false, kk = 0) { if (has('people')) return stamp(k, 'people', lod ? 'leg_lod' : 'leg', n => n === 'pants' ? [pants, kk] : n === 'shoe' ? ['#e4e6ee', 0] : ['#7d8496', 0]); k.path([[0, .03, 0], [0, -.4, .015], [0, -.8, -.01]], [.085, .064, .046], pants, { n: lod ? 5 : 8, round: !lod, k: kk }); k.blob(0, -.835, .045, .09, .09, .25, '#e4e6ee', { n: lod ? 6 : 8, m: 4 }); return k; }
+export function limbLeg(k, pants = '#39405c', lod = false, kk = 0) { k.path([[0, .03, 0], [0, -.4, .015], [0, -.8, -.01]], [.085, .064, .046], pants, { n: lod ? 5 : 8, round: !lod, k: kk }); k.blob(0, -.835, .045, .09, .09, .25, '#e4e6ee', { n: lod ? 6 : 8, m: 4 }); return k; }
 export const man = (k, x, y, z, yaw, o) => k.put({ x, y, z, yaw, s: HS }, k => human(k, o)); export { HS };
 
 /* ต้นไม้: พุ่มมนหลายก้อน ด้านล่างเข้มกว่า */

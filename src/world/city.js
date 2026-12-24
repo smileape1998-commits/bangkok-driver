@@ -10,13 +10,14 @@ import { makePlain } from './plain.js';
 import { chains, pave } from './line.js';
 import { makeWater } from './water.js';
 import { makeDeck, ramps } from './deck.js';
+import { scene, loiter, wall } from './routine.js';
 import PLACES from '../data/places.json' with { type: 'json' };
 const PAL = {
   yaowarat: { ground: '#c4a88e', walk: '#d9c5ac', yard: ['#b7a28c', '#ccb497', '#a8988a', '#98ad6c', '#bfa98f'], wall: ['#f2c879', '#e88f72', '#7fbfae', '#f0dcae', '#d9805c', '#a8c48a', '#eab05e'], roof: ['#b8523c', '#c96a48', '#8f4a3e', '#d9a05a'], h: [5.5, 9], w: [6, 9] },
   siam: { ground: '#b9bfce', walk: '#dcdfe8', yard: ['#a7abb8', '#cbced8', '#b3b0b4', '#93b67c', '#bdb8b2'], wall: ['#f4f5fb', '#b9d0f2', '#f9bccb', '#a9b9e2', '#fbe3a8', '#cfc2f0'], roof: ['#7f9fd0', '#e8899f', '#c3cbe0', '#6fb7b0'], h: [6, 11], w: [10, 17] },
   sukhumvit: { ground: '#a9c295', walk: '#d6dccb', yard: ['#8fb170', '#b9b9aa', '#c8c4b0', '#9dbf7d', '#a5a79c'], wall: ['#eef2ea', '#a9d2c4', '#fbd5a4', '#9fc3de', '#e0c9a6', '#f7efd8'], roof: ['#5fa088', '#b9c6b4', '#d98a5c', '#7fb0a0'], h: [6, 11], w: [8.5, 13] }
 };
-const ROAD = '#474b5c', SOI = '#5c5e6a', LINE = '#eceef4', RED = '#d8463f', YEL = '#ffc94a', TAU = Math.PI * 2;
+const STOOL = ['#d8433c', '#3f7fd6', '#3f8f6a'], ROAD = '#474b5c', SOI = '#5c5e6a', LINE = '#eceef4', RED = '#d8463f', YEL = '#ffc94a', TAU = Math.PI * 2;
 const dseg = (x, z, a, b) => { const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a.x - dx * t, z - a.z - dz * t); };
 /* ก้อนที่จมหมอกมิดแล้วไม่ต้องวาด: เช็กตอนวาดจริงจากระยะหมอกขณะนั้น (ฝนตกหรือเครื่องช้า หมอกใกล้เข้ามา ดู uFar ใน core.js) */
 const AWAY = new THREE.Sphere(new THREE.Vector3(0, -1e6, 0), 1), inFog = m => { const g = m.geometry; g.computeBoundingBox(); g.computeBoundingSphere(); Object.defineProperty(m, 'boundingSphere', { get: () => g.boundingBox.distanceToPoint(cam.position) > U.uFar.value + 4 ? AWAY : g.boundingSphere }); return m; };
@@ -101,14 +102,14 @@ export function buildCity(roads) {
     if (!so) for (let s = 12; s < L.len - 8; s += 13) if (c.road(s).road.id === 'yaowarat' && deck.gap(L.at(s).x, L.at(s).z) > 12) lanterns(L, s);
   }
   /* ร้านของจุดรับส่ง และจุดพัก */
-  for (const [L, food] of [[PLACES.spots.filter(p => p.kind === 'food'), true], [PLACES.rest, false]]) for (const p of L) { const q = roads.spot(p), m = roads.at(q.e, q.s, 0), dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz), o = food ? 3.4 : 3.6, x = q.x + dx / l * o, z = q.z + dz / l * o, yaw = Math.atan2(-dx, -dz); if (food) X.cart(x, z, yaw, pick(['#f25c7a', '#ffc94a', '#2f4bd8']), Math.round(x) % 2 !== 0, true); else { X.rest(x, z, yaw); glow.flat(q.x, .26, q.z, 11, 11, '#7ff0d0'); } }
+  for (const [L, food] of [[PLACES.spots.filter(p => p.kind === 'food'), true], [PLACES.rest, false]]) for (const p of L) { const q = roads.spot(p), m = roads.at(q.e, q.s, 0), dx = q.x - m.x, dz = q.z - m.z, l = Math.hypot(dx, dz), o = food ? 3.4 : 3.6, x = q.x + dx / l * o, z = q.z + dz / l * o, yaw = Math.atan2(-dx, -dz); if (food) X.cart(x, z, yaw, pick(['#f25c7a', '#ffc94a', '#2f4bd8']), Math.round(x) % 2 !== 0, true, p.id, roads.zone(x)); else { X.rest(x, z, yaw); scene({ x, y: 0, z, yaw }, (p.id === 'r-siam' ? [['rider', -1.15, -.42], ['rider', .05, -.42], ['rider', 1.1, -.42]] : [['rest', -.9, -.42], ['rest', .45, -.42]]).map(([a, u, v]) => [a, u, v, 0, { seat: .66 }]), { zone: roads.zone(x) }); glow.flat(q.x, .26, q.z, 11, 11, '#7ff0d0'); } }
   /* คนเดินถนน รถเข็น และมอไซค์จอด บนทางเท้า */
-  const full = new Uint8Array(W * H), who = { has: (x, z) => full[cell(x, z)] === 1, add(x, z) { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = cell(x + i, z + j); if (k >= 0) full[k] = 1; } } }; for (const p of deck.feet) who.add(p.x, p.z); const room = (x, z) => !onRoad(x, z, .25) && !water.wet(x, z, 1) && !stops.some(p => Math.hypot(p.x - x, p.z - z) < 6.5) && !KC.some(([a, b, R]) => Math.hypot(a - x, b - z) < Math.max(6.5, R));
+  const full = new Uint8Array(W * H), who = { has: (x, z) => full[cell(x, z)] === 1, add(x, z) { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) { const k = cell(x + i, z + j); if (k >= 0) full[k] = 1; } } }; for (const p of deck.feet) { who.add(p.x, p.z); wall(p.x, p.z, p.r + .1); } const room = (x, z) => !onRoad(x, z, .25) && !water.wet(x, z, 1) && !stops.some(p => Math.hypot(p.x - x, p.z - z) < 6.5) && !KC.some(([a, b, R]) => Math.hypot(a - x, b - z) < Math.max(6.5, R));
   for (const c of ground) for (let s = 6, L = c.line, m = c.kind === 'main'; s < L.len - 5; s += 4 + r() * (roads.zone(L.at(s).x) === 'yaowarat' ? 5 : 9)) {
     const side = r() < .5 ? 1 : -1, wide = r(), yaw = r() * 6.3, k = r(), q = L.at(s, side * (c.w + (k < .1 && m ? 2.3 + wide * .5 : m ? 1.9 + wide * .9 : k < .2 ? 1.32 : .8))), face = Math.atan2(side * q.dz, -side * q.dx); if (onRoad(q.x, q.z) || taken(q.x, q.z)) continue;
-    if (k < .1 && m) { const t = pick(['#f25c7a', '#ffc94a', '#3aa58f', '#5aa9e8']); if (!room(q.x, q.z) || onRoad(q.x, q.z, 2.1)) continue; who.add(q.x, q.z); who.add(q.x + q.dx * 1.6, q.z + q.dz * 1.6); X.cart(q.x, q.z, face, t, k < .05); }
+    if (k < .1 && m) { const t = pick(['#f25c7a', '#ffc94a', '#3aa58f', '#5aa9e8']); if (!room(q.x, q.z) || onRoad(q.x, q.z, 2.1)) continue; who.add(q.x, q.z); who.add(q.x + q.dx * 1.6, q.z + q.dz * 1.6); X.cart(q.x, q.z, face, t, k < .05, false, null, roads.zone(q.x)); }
     else if (k < .2) { if (water.wet(q.x, q.z, 1)) continue; const t = pick(['#d8463f', '#f4f5f8', '#5aa9e8', '#3aa58f']); if ([-1.1, 1.1].some(e => onRoad(q.x + q.dx * e, q.z + q.dz * e, .1))) continue; who.add(q.x, q.z); near(q.x, q.z).do(K => parked(K, q.x, .1, q.z, Math.atan2(q.dz, -q.dx) + .3 + Math.PI, t)); }
-    else { const o = { lod: true, pants: pick(['#39405c', '#6a5a4a', '#2a2d3e']), shirt: pick(['#f25c7a', '#ffc94a', '#f4f5f8', '#5aa9e8', '#7fb55a', '#f07a4a']) }; who.add(q.x, q.z); near(q.x, q.z).do(K => man(K, q.x, .1, q.z, yaw, o)); }
+    else { const o = { lod: true, pants: pick(['#39405c', '#6a5a4a', '#2a2d3e']), shirt: pick(['#f25c7a', '#ffc94a', '#f4f5f8', '#5aa9e8', '#7fb55a', '#f07a4a']) }; who.add(q.x, q.z); const c0 = L.at(s, side * c.w), at = loiter({ x: c0.x, z: c0.z, yaw: face }, wide, { soi: !m, zone: roads.zone(q.x), ok: (x, z) => !onRoad(x, z, .3) && !water.wet(x, z, 1) && !taken(x, z, .6) && !deck.feet.some(p => Math.hypot(p.x - x, p.z - z) < p.r + .6), stool: (x, z) => near(x, z).add('stool', x, .06, z, { tint: STOOL[Math.floor(yaw * 9) % 3], s: 1.12 }) }); if (at) for (const [x, z] of at) who.add(x, z); else near(q.x, q.z).do(K => man(K, q.x, .1, q.z, yaw, o)); }
   }
   X.street(M.list, roads, who, room);
   /* น้ำ ตลิ่ง สะพาน และทางยกระดับ */

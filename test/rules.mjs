@@ -69,6 +69,21 @@ assert.deepEqual(check(), [], 'ผังถนนมีจุดต้องแ�
   const chase = run => { const S = new Shift(MAP, { rnd: seeded(21), day: 3 }), got = []; S.on = k => got.push(k); S.app = false; const c = S.law.cop; Object.assign(c.bike, { ...S.bike, x: S.bike.x + 14 }); assert(S.law.seen('red', S.bike)); for (let i = 0; i < 30 * 90 && S.law.chasing; i++) { let p = { steer: 0, gas: false, brake: S.bike.v > .3 }; if (run) { if (i % 300 === 0) S.rn = S.roads.route(S.here(), S.jobs.spots[(i / 300 * 7 + 3) % 22]); if (i % 15 === 0 && S.rn) S.rn = S.roads.route(S.here(), S.rn.pts.at(-1).e ? S.rn.pts.at(-1) : S.here()); p = bot(S.bike, S.rn?.pts, S.cars, false); } S.step(1 / 30, p); } return { got, fine: S.book.fine, on: S.law.chasing }; }; const a = chase(false), z = chase(true); assert(a.got.includes('ticket') && a.fine === 0, 'ใบแรกของวันแค่เตือน'); assert(!z.on, 'การไล่ต้องจบ'); ok(`ตำรวจ (หนีแล้ว: ${z.got.filter(k => ['ticket', 'escaped'].includes(k)).join()} ปรับ ${z.fine})`);
 }
 for (let s = 1; s < 60; s++) { const week = new Set(); for (let d = 1; d <= 7; d++) { const e = plan(s, d), n = news(s, d, e); assert(e.length >= 1 && n.length >= 2 && n.length <= 3, 'ข่าวต้องมี 2-3 ข่าว'); for (const q of e) { assert(d >= q.minDay); week.add(q.id); } } assert.equal(week.size, EVENTS.length, 'หนึ่งสัปดาห์ต้องเจออีเวนต์ครบ'); } ok('ตารางอีเวนต์ครบทุกใบใน 7 วัน');
+{ // คนเดินถนนมีธุระ: หลบของบนทางเท้า ไม่ลงถนน แวะแผงลอยทีละคน ได้ถุงกลับไป คุยกันเป็นคู่ และไม่มีใครค้าง
+  const S = new Shift(MAP, { rnd: seeded(17), free: true }), P = S.people, walls = [], stalls = [], put = (e, s, o) => { const q = S.roads.at(e, s, o); return [q.x, q.z]; }, did = { shop: 0, phone: 0, chat: 0 }, act = {}, idle = {}; let steps = 0, hit = 0, bags = 0;
+  for (const e of P.walks) for (const g of [1, -1]) for (let s = 14, i = 0; s < e.len - 14; s += 8.5, i++) if (i % 5 === 2) { const [x, z] = put(e, s, g * (e.w + 2.6)); stalls.push({ x, z }); for (const a of [-1, -.35, .35, 1]) walls.push([...put(e, s + a, g * (e.w + 2.6)), .5]); } else walls.push([...put(e, s, g * (e.w + 1.5 + i % 3 * .7)), .3]);
+  assert.equal(P.visit(walls, stalls).length, stalls.length, 'แผงริมถนนใหญ่ต้องแวะได้ทุกแผง');
+  for (let i = 0; i < 30 * 180; i++) {
+    S.cars.step(1 / 30, S.bike, 26, 1); P.step(1 / 30, S.bike); const guests = new Set(), dry = i < 30 * 150; P.wet = !dry;
+    for (const c of P.list) {
+      if (!c.on) continue; const lane = Math.abs(c.o) - c.e.w; assert(Number.isFinite(c.x + c.z + c.yaw), 'คนพัง'); if (c.bag) bags++;
+      if (c.mode === 'walk') { steps++; assert(lane > .4 && lane < 3.4, 'คนเดินหลุดทางเท้า ' + lane); if (walls.some(([x, z, r]) => Math.abs(x - c.x) < 1 && Math.hypot(x - c.x, z - c.z) < r + .1)) hit++; idle[c.i] = c.v ? 0 : (idle[c.i] || 0) + 1; assert(idle[c.i] < 30, 'คนเดินค้าง'); }
+      if (c.mode === 'stop') { assert(c.t < c.hold + .1, 'หยุดนานเกิน'); if (act[c.i] !== c.act) { did[c.act]++; assert(dry || c.act === 'shop' || i < 30 * 150 + 2, 'ฝนตกแล้วต้องไม่หยุดยืนเล่น'); } if (c.act === 'shop') { assert(c.buy.guest === c && !guests.has(c.buy), 'แผงหนึ่งมีลูกค้าทีละคน'); guests.add(c.buy); } if (c.act === 'chat' && c.t < c.hold - .5) assert.equal(c.mate?.mate, c, 'คุยกันต้องเป็นคู่'); }
+      act[c.i] = c.mode === 'stop' ? c.act : null;
+    }
+  }
+  assert(did.shop > 8 && did.phone > 15 && did.chat > 0 && bags > 0, 'ต้องมีครบทุกธุระ ' + JSON.stringify(did)); assert(hit / steps < .005, 'คนเดินทะลุของ ' + hit); ok(`ธุระของคนเดินถนน (ซื้อของ ${did.shop} ดูมือถือ ${did.phone} คุยกัน ${did.chat / 2} คู่)`);
+}
 }
 
 /* บอตเล่นครบ 7 วัน */
