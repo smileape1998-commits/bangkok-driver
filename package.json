@@ -4,6 +4,7 @@
   "description": "ขับรอดกรุงเทพ เกม 3D บนเว็บ",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
