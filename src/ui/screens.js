@@ -5,28 +5,33 @@ import { save, restart } from '../save.js';
 import { baht, esc } from './hud.js';
 import { tags, EVENTS } from '../game/events.js';
 import { REG } from '../game/regulars.js';
+import { FINDS } from '../game/finds.js';
 import * as snd from './audio.js';
 let byKey = false; addEventListener('keydown', () => { byKey = true; }, true); addEventListener('pointerdown', () => { byKey = false; }, true); const focus = e => { if (byKey) e?.focus({ preventScroll: true }); else document.activeElement?.blur?.(); };   // วงโฟกัสขึ้นเฉพาะคนใช้คีย์บอร์ด
-const ALL = ['menu', 'news', 'sum', 'end']; export const dayIn = d => (d - 1) % CFG.rentEvery + 1;
+const ALL = ['menu', 'news', 'sum', 'end', 'book']; export const dayIn = d => (d - 1) % CFG.rentEvery + 1;
 export function show(id) { for (const k of ALL) $(k).hidden = k !== id; $('box').hidden = true; document.body.dataset.screen = id || 'play'; if (id) { $(id).scrollTop = 0; focus($(id).querySelector('.go')); } }
 /* กล่องคำถาม: buttons = [[ข้อความ, ทำอะไร, เป็นปุ่มหลักไหม]] */
 export function box(html, buttons, cls = '') { const b = $('box'); b.className = 'screen ' + cls; b.innerHTML = `<div class="card">${html}<div class="btns"></div></div>`; const w = b.querySelector('.btns'); for (const [t, f, main] of buttons) { const q = document.createElement('button'); q.type = 'button'; q.textContent = t; if (main) q.className = 'go'; q.onclick = () => { snd.sfx('tap'); b.hidden = true; f?.(); }; w.append(q); } b.hidden = false; focus(w.querySelector('.go') || w.firstChild); }
-export function menu({ start, how }) {
+export function menu({ start, how, free }) {
   const d = dayIn(save.day), left = CFG.rentEvery - d + 1; $('mline').textContent = save.ending ? 'ครบสัปดาห์แล้ว เจ้าของห้องยืนรออยู่หน้าประตู' : save.day === 1 ? `ขี่มอไซค์รับงาน 7 วัน หาค่าห้องให้ครบ ${baht(CFG.rent)}` : `มีเงิน ${baht(save.money)} อีก ${left} วันต้องจ่ายค่าห้อง ${baht(CFG.rent)}`;
-  $('start').textContent = save.ending ? 'ดูสรุปสัปดาห์' : `ออกกะวันที่ ${save.day}`; $('start').onclick = start; $('howb').onclick = how; const m = () => { $('mute').textContent = save.mute ? 'เปิดเสียง' : 'ปิดเสียง'; }; m(); $('mute').onclick = () => { snd.wake(); snd.mute(!save.mute); m(); };
-  $('again').hidden = save.day === 1; $('again').onclick = () => box('<h2>เริ่มใหม่ตั้งแต่วันแรก?</h2><p>เงิน ดาว และตอนของลูกค้าประจำจะหายทั้งหมด</p>', [['เล่นต่อจากเดิม', null, true], ['เริ่มใหม่', () => { restart(); menu({ start, how }); }]]); show('menu');
+  $('start').textContent = save.ending ? 'ดูสรุปสัปดาห์' : `ออกกะวันที่ ${save.day}`; $('start').onclick = start; $('howb').onclick = how; $('freeb').onclick = free; $('bookb').textContent = `สมุดมุมลับ ${save.finds.length}/${FINDS.length}`; $('bookb').onclick = () => book(() => show('menu')); const m = () => { $('mute').textContent = save.mute ? 'เปิดเสียง' : 'ปิดเสียง'; }; m(); $('mute').onclick = () => { snd.wake(); snd.mute(!save.mute); m(); };
+  $('again').hidden = save.day === 1; $('again').onclick = () => box('<h2>เริ่มใหม่ตั้งแต่วันแรก?</h2><p>เงิน ดาว และตอนของลูกค้าประจำจะหายทั้งหมด มุมลับที่เจอแล้วยังอยู่</p>', [['เล่นต่อจากเดิม', null, true], ['เริ่มใหม่', () => { restart(); menu({ start, how, free }); }]]); show('menu');
 }
 export function howto(then) {
-  const t = document.body.classList.contains('touch'), li = [t ? 'ปุ่มซ้ายเลี้ยว ปุ่มขวาบิดกับเบรก' : 'W หรือลูกศรขึ้นบิด, A D เลี้ยว, S เบรก, E รับงาน, Q ปัด', 'ตามลูกศรบนถนน แล้วจอดในวงสี เหลืองคือรับ ชมพูคือส่ง', 'มีคนซ้อนอยู่ ให้แตะเบรกเป็นจังหวะ เบรกค้างแล้วดาวลด', 'เหนื่อยเมื่อไรให้จอดพัก จุดสีเขียวหายเหนื่อยไวกว่า'];
-  box(`<h2>วิธีเล่น</h2><ul class="how">${li.map(x => `<li>${x}</li>`).join('')}</ul>`, [['เข้าใจแล้ว', then, true]]);
+  const t = document.body.classList.contains('touch'), li = [t ? 'ปุ่มซ้ายเลี้ยว ปุ่มขวาบิดกับเบรก' : 'W หรือลูกศรขึ้นบิด, A D เลี้ยว, S เบรก, E รับงาน, Q ปัด', 'ตามลูกศรบนถนน แล้วจอดในวงสี เหลืองคือรับ ชมพูคือส่ง', 'มีคนซ้อนอยู่ ให้แตะเบรกเป็นจังหวะ เบรกค้างแล้วดาวลด', 'ไฟแดงต้องหยุด เลี้ยวซ้ายผ่านได้ มีทั้งกล้อง ด่าน และสายตรวจ', 'จุดเขียวคือที่พัก จุดส้มคือปั๊ม เครื่องหมาย ? คือมุมลับ'];
+  box(`<h2>วิธีเล่น</h2><ul class="how">${li.map(x => `<li>${x}</li>`).join('')}</ul>`, [['เข้าใจแล้ว', then, true]], 'wide');
 }
 export function news(day, list, events, map, go) {
   const el = $('news'), [a, ...rest] = list, item = (n, lead) => { const ev = events.includes(n), t = ev ? tags(n, map.zones, map.roads) : []; return `<article class="${lead ? 'lead' : ''}"><h${lead ? 1 : 2}>${esc(n.headline)}</h${lead ? 1 : 2}><p>${esc(n.body)}</p>${t.length ? `<ul>${t.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</article>`; };
   el.innerHTML = `<div class="paper"><header><b>เช้านี้กรุงเทพ</b><span>วันที่ ${day}</span></header>${item(a, true)}<div class="more">${rest.map(n => item(n)).join('')}</div><footer><button class="go" type="button">ออกกะ</button></footer></div>`; el.querySelector('.go').onclick = go; show('news');
 }
+/* สมุดมุมลับ: ที่เจอแล้วบอกเรื่อง ที่ยังไม่เจอบอกคำใบ้ */
+export function book(back) {
+  const el = $('book'), n = save.finds.length; el.innerHTML = `<div class="paper"><header><b>สมุดมุมลับ</b><span>${n}/${FINDS.length}</span></header><p class="lead">${n === FINDS.length ? 'เจอครบทั้งเมืองแล้ว หมวกทองเป็นของคุณ' : 'ขี่ช้าๆ เข้าไปใกล้แล้วจะเจอ ครบทุกที่ได้หมวกทอง'}</p><ul class="finds">${FINDS.map(f => save.finds.includes(f.id) ? `<li class="got"><b>${esc(f.name)}</b><span>${esc(f.text)}</span></li>` : `<li><b>?</b><span>${esc(f.hint)}</span></li>`).join('')}</ul><footer><button class="go" type="button">กลับ</button></footer></div>`; el.querySelector('.go').onclick = () => { snd.sfx('tap'); el.hidden = true; back(); }; show('book');
+}
 /* ตัวเลขไล่ขึ้น */
 function count(el, n, ms = 900) { if (calm) { el.textContent = baht(n); return; } const t0 = performance.now(), f = t => { const k = Math.min(1, (t - t0) / ms), e = 1 - (1 - k) ** 3; el.textContent = baht(n * e); if (k < 1 && el.isConnected) requestAnimationFrame(f); }; f(t0); }
-export function rows(b) { return [['ค่าส่งคน', b.person], ['ค่าส่งอาหาร', b.food], ['ทิป', b.tips], ['หักค่าคอมแอป', -b.commission], ['ค่าน้ำมัน', -b.fuel], ['ค่าผ่านทาง', -b.toll]]; }
+export function rows(b) { return [['ค่าส่งคน', b.person], ['ค่าส่งอาหาร', b.food], ['ทิป', b.tips], ['หักค่าคอมแอป', -b.commission], ['ค่าน้ำมัน', -b.fuel], ['ค่าผ่านทาง', -b.toll], ['ค่าปรับ', -b.fine]]; }
 export function summary(day, b, { stars, next, shareIt, met }) {
   const el = $('sum'), left = CFG.rentEvery - dayIn(day), pct = Math.max(0, Math.min(1, save.goal / CFG.rent)), R = rows(b).filter(r => r[1]);
   el.innerHTML = `<div class="slip"><i class="kerb"></i><p class="cap">จบกะวันที่ ${day} ได้เงินสุทธิ</p><h1 class="${b.net < 0 ? 'bad' : ''}"></h1><dl>${R.map(([t, n], i) => `<div style="--i:${i}"><dt>${t}</dt><dd>${baht(n)}</dd></div>`).join('')}</dl>

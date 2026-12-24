@@ -24,17 +24,19 @@ uniform vec4 uCut; uniform float uCutZ;
 float h21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
 void main() {
   #ifdef CUT
-    if (vZ < uCutZ && vW.y > 1.2) { float d = length((gl_FragCoord.xy - uCut.xy) / uCut.z); float g = fract(dot(floor(gl_FragCoord.xy), vec2(.7548, .5698))); if (d < .75 + g * .35) discard; }
+    if (vZ < uCutZ && vW.y > CUT) { float d = length((gl_FragCoord.xy - uCut.xy) / uCut.z); float g = fract(dot(floor(gl_FragCoord.xy), vec2(.7548, .5698))); if (d < .75 + g * .35) discard; }
   #endif
   vec3 n = normalize(vN), c = vC; float k = floor(vK + .5), up = n.y * .5 + .5;
   vec3 light = mix(uGnd, uSky, up) + uSun * max(0., dot(n, uDir));
   if (k == 1.) {
-    vec2 g = vU / vec2(2.6, 3.), f = fract(g), id = floor(g); float w = step(.2, f.x) * step(f.x, .82) * step(.28, f.y) * step(f.y, .8), r = h21(id + floor(vC.rg * 91.));
+    vec2 g = vU / vec2(2.6, 3.), f = fract(g), id = floor(g); float w = step(.2, f.x) * step(f.x, .82) * step(.28, f.y) * step(f.y, .8), r = h21(id + floor(vC.rg * 255. + .5));
     w *= 1. - smoothstep(70., 150., vZ) * .5; vec3 glass = mix(vec3(.36, .47, .6), uFog, .35) * (.8 + .4 * r);
     vec3 lit = mix(vec3(1., .78, .42), vec3(.72, .86, 1.), step(.72, fract(r * 7.))) * (.75 + .35 * r);
-    c = mix(c * light, mix(glass * (light * .7 + .2), lit, step(.52, r) * uNight), w);
+    float rim = step(.16, f.x) * step(f.x, .86) * step(.24, f.y) * step(f.y, .84) - w, sill = step(.93, f.y); c *= 1. - .16 * sill; c = mix(c, c * .55 + .3, rim * .55);   // ขอบชั้นและวงกบ
+    c = mix(c * light, mix(glass * (light * .7 + .2) * (.8 + .35 * step(f.x + f.y * .5, .75)), lit, step(.52, r) * uNight), w);
+    c *= mix(.8, 1., smoothstep(0., 3.4, vW.y));
   } else if (k == 2.) c = mix(c * light, c * 1.12, .35 + .65 * uNight);
-  else if (k == 3.) { c *= light * (1. - uWet * .28); float s = sin(vW.x * .31 + 1.7 * sin(vW.z * .13)) * sin(vW.z * .27 + 1.3 * sin(vW.x * .17)); c += uWet * smoothstep(.35, .95, s) * (.05 + .09 * uNight) * mix(uSky * 1.4, vec3(1., .72, .5), uNight); }
+  else if (k == 3.) { float gr = h21(floor(vW.xz * 5.)) - .5, pa = sin(vW.x * .07 + 2. * sin(vW.z * .05)) * sin(vW.z * .09); c *= 1. + (gr * .1 + pa * .07) * (1. - smoothstep(20., 70., vZ)); c *= light * (1. - uWet * .28); float s = sin(vW.x * .31 + 1.7 * sin(vW.z * .13)) * sin(vW.z * .27 + 1.3 * sin(vW.x * .17)); c += uWet * smoothstep(.35, .95, s) * (.05 + .09 * uNight) * mix(uSky * 1.4, vec3(1., .72, .5), uNight); }
   else if (k == 4. || k == 7.) c = c; else if (k == 6.) c *= .55 + .6 * uNight;
   else c *= light;
   gl_FragColor = vec4(mix(c, uFog, smoothstep(uNear, uFar, vZ)), 1.);
@@ -71,10 +73,12 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); r
 void main() {
   vec3 d = normalize(vD); float y = max(0., d.y); vec3 c = mix(uFog, uZen, smoothstep(0., .6, y) * (1. - uWet * .6));
   float s = max(0., dot(d, uDir)); c += uSun * (pow(s, 260.) * 2.2 + pow(s, 12.) * .35) * (1. - uNight) * (1. - uWet);
-  vec2 q = d.xz / (y + .22) * 1.5 + uT * .006; float cl = vn(q) * .6 + vn(q * 2.7) * .3 + vn(q * 6.1) * .1; cl = smoothstep(.52 - uWet * .3, .78, cl) * smoothstep(.02, .2, y);
+  vec2 q = d.xz / (y + .22) * 1.5 + uT * .006; float cl = vn(q) * .6 + vn(q * 2.7) * .3 + vn(q * 6.1) * .1; cl = smoothstep(.55 - uWet * .33, .8, cl) * smoothstep(.02, .2, y);
   c = mix(c, mix(vec3(1., .99, .97), uFog * 1.12, .25 + .7 * uNight + .2 * uWet), cl * (.75 - .45 * uNight));
   c += step(.9975, h2(floor(d.xz / (y + .4) * 130.))) * uNight * smoothstep(.15, .5, y) * (1. - cl) * .8;
   float a = atan(d.z, d.x) * 26., id = floor(a), r = h2(vec2(id, 3.)), top = .018 + .1 * r * r * r + .03 * vn(vec2(a * .11, 1.));
   if (d.y < top && fract(a) < .55 + .45 * h2(vec2(id, 9.))) { c = mix(uFog, uZen, .22 + .12 * r); c += step(.72, h2(vec2(floor(a * 7.), floor(d.y * 210.)))) * uNight * vec3(.35, .28, .16); }
   gl_FragColor = vec4(c, 1.);
 }`;
+/* แสงไซเรนบนพื้น สลับแดงน้ำเงิน */
+export const siren = `precision mediump float; uniform float uT; varying vec2 vU; void main() { float a = 1. - smoothstep(0., 1., length(vU)); gl_FragColor = vec4(mix(vec3(1., .16, .16), vec3(.2, .36, 1.), step(.5, fract(uT * 2.5))), a * a * .8); }`;

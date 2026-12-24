@@ -15,7 +15,7 @@ const v3 = () => ({ value: new THREE.Vector3() });
 export const U = { uSun: v3(), uSky: v3(), uZen: v3(), uGnd: v3(), uFog: v3(), uDir: v3(), uNight: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uNear: { value: 70 }, uFar: { value: 230 }, uCut: { value: new THREE.Vector4() }, uCutZ: { value: 0 } };
 const share = o => { for (const k in U) o[k] = U[k]; return o; };
 export const mat = (v, f, u = {}, o = {}) => new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: share({ ...u }), ...o });
-export const solid = mat(GL.cityV, GL.cityF), city = mat(GL.cityV, GL.cityF, {}, { defines: { CUT: 1 } });
+export const solid = mat(GL.cityV, GL.cityF), city = mat(GL.cityV, GL.cityF, {}, { defines: { CUT: '1.2' } }), carMat = mat(GL.cityV, GL.cityF, {}, { defines: { CUT: '.25' } });   // CUT = เจาะช่องมองเห็นมอไซค์เฉพาะส่วนที่สูงเกินนี้
 
 /* งบพิกเซลและการลดความละเอียดอัตโนมัติ (แนวเดียวกับเกมก่อน) */
 const BUDGET = 1.7e6, LOW = .55; let q = 1, dpr = 1, was = 0, fixed = false;
@@ -24,7 +24,7 @@ export const pace = ms => { if (fixed) return; if (was) { if (ms > was * .88) { 
 addEventListener('resize', size); size();
 
 /* ---- แสงตามเวลา: [ชั่วโมง, แดด, ฟ้า, พื้น, หมอก, กลางคืน, ฟ้าด้านบน] ---- */
-const DAY = [[14, '#7d6c48', '#a6b2c6', '#8f8580', '#cfe6f5', 0, '#4f9fe4'], [16.5, '#96683a', '#a39ba8', '#857470', '#f9d9ac', 0, '#6fa3dc'], [18, '#9c4c30', '#8f7ba0', '#6e5268', '#f7a487', .4, '#6566a8'], [19, '#3c2a48', '#5c5a92', '#3a3058', '#7a5a96', .85, '#2f3172'], [20, '#22274c', '#5a609e', '#38365e', '#373b74', 1, '#141a44'], [24, '#1e2348', '#545a98', '#343258', '#313568', 1, '#10153a']].map(([h, a, b, c, d, n, z]) => [h, rgb(a), rgb(b), rgb(c), rgb(d), n, rgb(z)]);
+const DAY = [[14, '#7a6a48', '#bcc6d6', '#aaa39c', '#cfe6f5', 0, '#4f9fe4'], [16.5, '#96683a', '#b4aab4', '#9c8a82', '#f9d9ac', 0, '#6fa3dc'], [18, '#9c4c30', '#8f7ba0', '#6e5268', '#f7a487', .4, '#6566a8'], [19, '#3c2a48', '#5c5a92', '#3a3058', '#7a5a96', .85, '#2f3172'], [20, '#22274c', '#5a609e', '#38365e', '#373b74', 1, '#141a44'], [24, '#1e2348', '#545a98', '#343258', '#313568', 1, '#10153a']].map(([h, a, b, c, d, n, z]) => [h, rgb(a), rgb(b), rgb(c), rgb(d), n, rgb(z)]);
 export function sky(h, rain = 0) {
   let i = 0; while (i < DAY.length - 2 && h > DAY[i + 1][0]) i++; const A = DAY[i], B = DAY[i + 1], k = clamp((h - A[0]) / (B[0] - A[0]), 0, 1);
   ['uSun', 'uSky', 'uGnd', 'uFog', 'uZen'].forEach((u, j) => { const m = j > 3 ? 6 : j + 1, c = A[m].map((v, n) => lerp(v, B[m][n], k)); if (rain) { const g = (c[0] + c[1] + c[2]) / 3; c.forEach((v, n) => { c[n] = lerp(v, g * (j ? [.86, .92, 1.02][n] : .25), rain * .7); }); } U[u].value.set(...c); });

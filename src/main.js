@@ -15,20 +15,23 @@ import * as scr from './ui/screens.js';
 import { read, reset, onKey } from './ui/input.js';
 import * as snd from './ui/audio.js';
 import { give } from './ui/share.js';
+import { KIND } from './game/law.js';
 
 const Q = new URLSearchParams(location.search), clip = Q.has('clip'); if (Q.has('fast')) CFG.shiftSec = 90; if (Q.has('day')) save.day = Math.max(1, +Q.get('day') || 1);
-let S = null, mode = 'menu', paused = false, chat = null, restT = 0;
+let S = null, mode = 'menu', paused = false, chat = null, restT = 0, low = false;
 const today = () => Q.has('event') ? byId(Q.get('event')) : plan(save.seed, save.day);
 /* ฉากหลังเมนู: คนขับอัตโนมัติวนรับงานไปเรื่อยๆ */
 function demo(hour = 18.6, events = []) { S = new Shift(MAP, { events, demo: true, on: k => { if (k === 'offer') setTimeout(() => S.demo && S.accept(), 0); } }); S.t = (hour - CFG.clock[0]) / (CFG.clock[1] - CFG.clock[0]) * CFG.shiftSec; S.hold = S.t; view.mount(S); mode = clip ? 'clip' : 'menu'; $('hud').hidden = true; $('tired').hidden = true; chat = null; }
-function home() { demo(); scr.menu({ start() { snd.wake(); snd.sfx('tap'); if (save.ending) return finale(); if (!save.how) return scr.howto(() => { save.how = true; keep(); paper(); }); paper(); }, how: () => scr.howto() }); }
+function home() { demo(); scr.menu({ start() { snd.wake(); snd.sfx('tap'); if (save.ending) return finale(); if (!save.how) return scr.howto(() => { save.how = true; keep(); paper(); }); paper(); }, how: () => scr.howto(), free() { snd.wake(); snd.sfx('accept'); play([], true); } }); }
 function paper() { const ev = today(); scr.news(save.day, pickNews(save.seed, save.day, ev), ev, MAP, () => { snd.wake(); snd.sfx('accept'); play(ev); }); }
 
-function play(events) {
-  S = new Shift(MAP, { day: save.day, events, rating: save.rating, fatigue: save.fatigue, seen: { ...save.seen }, on }); S.useToll = save.useToll; if (Q.has('hour')) S.t = (+Q.get('hour') - CFG.clock[0]) / (CFG.clock[1] - CFG.clock[0]) * CFG.shiftSec; view.mount(S); hud.mapBase(S.roads); mode = 'play'; paused = false; chat = null; reset(); scr.show(null); hud.offer(S); hud.talk(); toll(); $('hud').hidden = false; hud.toast('รองานเด้งสักครู่ ขี่เล่นไปก่อนได้');
+const gear = () => { const f = save.finds; view.wear([f.includes('claw') && 'duck', f.includes('garden') && 'garland', f.length >= S.finds.list.length && 'gold']); };
+function play(events, free = false) {
+  S = new Shift(MAP, { day: save.day, events, rating: save.rating, fatigue: save.fatigue, seen: { ...save.seen }, tank: free ? 100 : save.tank, finds: save.finds, hints: save.hints, free, on }); S.useToll = save.useToll; if (Q.has('hour')) S.t = (+Q.get('hour') - CFG.clock[0]) / (CFG.clock[1] - CFG.clock[0]) * CFG.shiftSec; view.mount(S); gear(); hud.mapBase(S.roads); mode = 'play'; low = false; $('hud').classList.toggle('free', free); app(); paused = false; chat = null; reset(); scr.show(null); hud.offer(S); hud.talk(); toll(); $('hud').hidden = false; hud.toast(free ? 'ขี่ไปไหนก็ได้ เห็น ? บนแผนที่ให้ลองเข้าไปดู' : 'รองานเด้งสักครู่ ขี่เล่นไปก่อนได้');
 }
-const stop = on => { paused = on; reset(); if (on) snd.engine(0, false, false, false); };
+const stop = on => { paused = on; reset(); if (on) snd.engine(0, false, false, false), snd.siren(0); };
 function on(k, d) {
+  if (POLICE[k]) return POLICE[k](d); if (k === 'find') return found(d); if (k === 'app') { hud.offer(S); app(); hud.toast(d ? 'เปิดรับงานแล้ว' : 'ปิดรับงานแล้ว ขี่เที่ยวได้เลย'); } if (k === 'empty') hud.toast('น้ำมันหมด เข็นไปปั๊มที่ใกล้ที่สุด', 'bad'); if (k === 'filled') { snd.sfx('ding'); hud.toast('เต็มถังแล้ว'); } if (k === 'scare') { snd.sfx('horn'); hud.toast('เกือบชนคนข้าม หยุดให้เขาก่อน', 'bad'); }
   if (k === 'offer') { hud.offer(S); snd.sfx('offer'); } if (k === 'accept') { hud.offer(S); snd.sfx('accept'); } if (k === 'declined' || k === 'expired') { hud.offer(S); snd.sfx('nope'); if (k === 'expired') hud.toast('หมดเวลารับ งานไปหาคนอื่นแล้ว'); }
   if (k === 'picked') { snd.sfx('pick'); if (d.guest) chat = { g: d.guest, i: 0, t: 1.2 }; else hud.toast(d.type === 'food' ? 'ได้อาหารแล้ว ระวังหก' : 'ขึ้นรถแล้ว เบรกเบาๆ นะ'); }
   if (k === 'done') { snd.sfx('cash'); chat = null; hud.talk(); hud.toast(`<b>${hud.baht(d.job.pay - d.cut + d.tip)}</b> ${d.stars.toFixed(1)} ดาว ${d.tip ? `ทิป ${hud.baht(d.tip)} ` : ''}<span>${d.say}</span>`, 'good'); if (d.job.guest) ask(d.job); }
@@ -36,26 +39,42 @@ function on(k, d) {
   if (k === 'crash') { snd.sfx('crash'); if (d.car) snd.sfx('horn'); view.bump(d.force); if (S.job?.stage === 'trip') hud.toast(S.job.type === 'food' ? 'ชน! อาหารหก' : 'ชน! คนซ้อนตกใจ', 'bad'); } if (k === 'hard') { snd.sfx('screech'); hud.toast('เบรกแรงไป คนซ้อนหน้าทิ่ม', 'bad'); }
   if (k === 'toll') { snd.sfx('toll'); hud.toast(`ขึ้นทางยกระดับ จ่าย ${hud.baht(CFG.toll)}`); } if (k === 'event') hud.toast(`<b>${d.headline}</b>`); if (k === 'overtime') hud.toast('หมดกะแล้ว ส่งงานนี้ให้จบก่อน'); if (k === 'end') finish(d);
 }
+/* ตำรวจ: ใบแรกของวันแค่เตือน */
+const POLICE = {
+  flash() { const e = $('flash'); e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); snd.sfx('shutter'); },
+  siren(k) { hud.toast(`${KIND[k]} สายตรวจเห็นแล้ว`, 'bad'); }, escaped() { hud.toast('<b>หลุดแล้ว</b> แต่ใจยังเต้นอยู่'); }, coffee() { snd.sfx('pick'); hud.toast('<b>ตำรวจเห็นว่าง่วง</b> ยื่นกาแฟให้หนึ่งแก้ว หายเหนื่อยขึ้น', 'good'); }, waved() { snd.sfx('ding'); hud.toast('ผ่านด่านได้ ขอบคุณที่ชะลอ'); },
+  ticket(d) { snd.sfx('ticket'); hud.toast(d.amount ? `<b>ใบสั่ง ${hud.baht(d.amount)}</b> ${KIND[d.kind]}${d.fled ? ' แล้วยังหนีอีก' : ''}` : `<b>เตือนก่อน</b> ${KIND[d.kind]}${S.free ? '' : ' ใบต่อไปเสียเงินจริง'}`, 'bad'); }
+};
+/* เจอมุมลับ: จดลงสมุดทันที */
+function found(f) {
+  save.finds = [...S.finds.found]; save.hints = [...S.finds.hints]; keep(); gear(); snd.sfx('find'); const n = save.finds.length, all = S.finds.list.length, e = f.effect, line = `<b>เจอ${hud.esc(f.name)} ${n}/${all}</b><span>${hud.esc(f.text)}</span>`; if (e.song) snd.sfx('song');
+  if (e.dog) { view.critter('bark'); snd.sfx('bark'); return hud.toast(line, 'good'); } if (e.birds) { view.critter('birds'); snd.sfx('birds'); return hud.toast(line, 'good'); }
+  stop(true); const ride = ['ขี่ต่อ', () => stop(false), true], shot = ['เก็บรูป 9:16', () => { stop(false); pic({ sub: f.name, label: 'เจอมุมลับแล้ว', big: `${n}/${all}`, good: true, rows: [['ย่าน', MAP.zones[S.roads.zone(f.x)].name], ['ได้มา', f.gain.length > 20 ? 'เรื่องไว้เล่า' : f.gain]] }); }];
+  scr.box(`<p class="cap">เจอมุมลับ ${n}/${all}</p><h2>${hud.esc(f.name)}</h2><p>${hud.esc(f.text)}</p><p class="gain">${hud.esc(S.free && (e.luck || e.vip || e.coin || e.rest) ? 'จดลงสมุดแล้ว' : f.gain)}</p>${n === all ? '<p class="gain">ครบทุกที่แล้ว ได้หมวกทอง</p>' : ''}`, e.photo ? [ride, shot] : [ride]);
+}
 /* ตอนของลูกค้าประจำ: ถามหนึ่งข้อตอนส่งเสร็จ เกมหยุดรอ */
 function ask(j) { const { who, ep } = j.guest, G = S; stop(true); setTimeout(() => scr.box(`<p class="who" style="--who:${who.color}"><b>${hud.esc(who.name)}</b> ${hud.esc(who.role)}</p><h2>${hud.esc(ep.title)}</h2><p>${hud.esc(ep.ask)}</p>`, ep.choices.map((c, i) => [c.text, () => { const r = G.answer(j, i); snd.sfx('cash'); scr.box(`<p class="who" style="--who:${who.color}"><b>${hud.esc(who.name)}</b></p><h2 class="reply">${hud.esc(r.reply)}</h2><p>ได้ทิป ${hud.baht(r.tip)}</p>`, [['ขับต่อ', () => stop(false), true]], 'talk'); }]), 'talk'), 500); }
 function finish(b) {
-  mode = 'done'; hud.offer(S); hud.talk(); snd.engine(0, false, false, false); snd.sfx('end'); save.money += b.net; save.rating = S.rating; save.fatigue = Math.round(S.fatigue * .3); save.seen = S.seen; save.days.push(b.net); save.goal = save.money; const day = save.day++, last = day % CFG.rentEvery === 0;
+  mode = 'done'; hud.offer(S); hud.talk(); snd.engine(0, false, false, false); snd.siren(0); snd.sfx('end'); save.money += b.net; save.rating = S.rating; save.fatigue = Math.round(S.fatigue * .3); save.seen = S.seen; save.tank = Math.round(S.tank); save.days.push(b.net); save.goal = save.money; const day = save.day++, last = day % CFG.rentEvery === 0;
   if (last) { const pass = save.money >= CFG.rent, days = save.days.slice(-7); save.ending = { pass, before: save.money, left: save.money - CFG.rent, days, rating: save.rating, eps: Object.values(save.seen).reduce((a, n) => a + n, 0) }; if (pass) save.money -= CFG.rent; save.days = []; } keep();
-  const h = S.hour, met = S.met, stars = S.rating; setTimeout(() => { $('hud').hidden = true; $('tired').hidden = true; demo(Math.min(h, 21), S.events); if (S.demo) mode = 'over'; scr.summary(day, b, { stars, met, next() { snd.sfx('tap'); last ? finale() : home(); }, shareIt: () => pic({ sub: `จบกะวันที่ ${day}`, label: 'วันนี้ได้เงินสุทธิ', big: hud.baht(b.net), good: b.net >= 0, rows: [['งานที่ส่ง', `${b.jobs} งาน`], ['เรตติ้ง', `${stars.toFixed(1)} ดาว`], ['โดนหักค่าคอม', hud.baht(b.commission)], ['ค่าน้ำมันกับค่าทาง', hud.baht(b.fuel + b.toll)]] }) }); }, 900);
+  const h = S.hour, met = S.met, stars = S.rating; setTimeout(() => { $('hud').hidden = true; $('tired').hidden = true; demo(Math.min(h, 21), S.events); if (S.demo) mode = 'over'; scr.summary(day, b, { stars, met, next() { snd.sfx('tap'); last ? finale() : home(); }, shareIt: () => pic({ sub: `จบกะวันที่ ${day}`, label: 'วันนี้ได้เงินสุทธิ', big: hud.baht(b.net), good: b.net >= 0, rows: [['งานที่ส่ง', `${b.jobs} งาน`], ['เรตติ้ง', `${stars.toFixed(1)} ดาว`], ['โดนหักค่าคอม', hud.baht(b.commission)], ['น้ำมัน ค่าทาง ค่าปรับ', hud.baht(b.fuel + b.toll + b.fine)]] }) }); }, 900);
 }
 function finale() { const e = save.ending; scr.ending(e, { go() { snd.sfx('tap'); if (e.pass) { save.ending = null; keep(); } else restart(); home(); }, shareIt: () => pic({ sub: 'ครบ 7 วันแล้ว', label: scr.verdict(e)[0], big: e.pass ? hud.baht(e.left) : hud.baht(e.left), good: e.pass, rows: [['หาเงินได้', hud.baht(e.days.reduce((a, n) => a + n, 0))], ['ค่าห้อง', hud.baht(CFG.rent)], ['เรตติ้ง', `${e.rating.toFixed(1)} ดาว`], ['เรื่องลูกค้าประจำ', `${e.eps} จาก 9`]] }) }); }
 function pic(d) { give(view.shot(S), d, t => hud.toast(t)).catch(() => hud.toast('บันทึกรูปไม่ได้ ลองแคปหน้าจอแทน')); }
 
 const toll = () => { const b = $('toll'); b.textContent = S.useToll ? 'ใช้ทางยกระดับ' : 'เลี่ยงค่าผ่านทาง'; b.setAttribute('aria-pressed', S.useToll); }, flip = () => { S.useToll = save.useToll = !S.useToll; S.navT = 0; keep(); toll(); snd.sfx('tap'); };
-function pause() { if (mode !== 'play' || paused) return; stop(true); scr.box(`<h2>พักก่อน</h2><p>วันนี้ทำไป ${S.book.jobs} งาน ถ้าออกไปหน้าแรกตอนนี้ กะนี้จะไม่นับ</p>`, [['ขับต่อ', () => stop(false), true], ['เลิกกะแล้วสรุปเงิน', () => { stop(false); S.end(); }], [save.mute ? 'เปิดเสียง' : 'ปิดเสียง', () => { snd.mute(!save.mute); stop(false); }], ['ออกไปหน้าแรก', home]]); }
-$('toll').onclick = flip; $('pause').onclick = pause; onKey({ KeyE: () => S.accept(), Enter: () => S.accept(), KeyQ: () => S.decline(), KeyT: () => mode === 'play' && flip(), Escape: () => { if (!paused) pause(); } });
+const app = () => { const b = $('app'); b.textContent = S.app ? 'รับงานอยู่' : 'ปิดรับงาน'; b.setAttribute('aria-pressed', S.app); }, sound = () => [save.mute ? 'เปิดเสียง' : 'ปิดเสียง', () => { snd.mute(!save.mute); stop(false); }], angle = () => [save.view === 'high' ? 'มุมกล้อง: ใช้แบบหลังรถ' : 'มุมกล้อง: ใช้แบบมองสูง', () => { look(); stop(false); }], look = () => { save.view = save.view === 'high' ? 'near' : 'high'; keep(); };
+function pause() { if (mode !== 'play' || paused) return; stop(true); if (S.free) return scr.box(`<h2>พักก่อน</h2><p>เจอมุมลับแล้ว ${S.finds.found.size} จาก ${S.finds.list.length}</p>`, [['ขี่ต่อ', () => stop(false), true], ['สมุดมุมลับ', () => scr.book(() => { scr.show(null); stop(false); })], angle(), sound(), ['กลับหน้าแรก', home]], 'wide'); scr.box(`<h2>พักก่อน</h2><p>วันนี้ทำไป ${S.book.jobs} งาน ถ้าออกไปหน้าแรกตอนนี้ กะนี้จะไม่นับ</p>`, [['ขับต่อ', () => stop(false), true], ['เลิกกะแล้วสรุปเงิน', () => { stop(false); S.end(); }], angle(), sound(), ['ออกไปหน้าแรก', home]], 'wide'); }
+$('toll').onclick = flip; $('app').onclick = () => { snd.sfx('tap'); S.toggleApp(); }; $('pause').onclick = pause; onKey({ KeyE: () => S.accept(), Enter: () => S.accept(), KeyQ: () => S.decline(), KeyT: () => mode === 'play' && !S.free && flip(), KeyR: () => mode === 'play' && !S.free && S.toggleApp(), KeyC: () => mode === 'play' && look(), Escape: () => { if (!paused) pause(); } });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (mode === 'play') pause(); snd.quiet(true); } else snd.quiet(false); });
 
 /* เดินเกมหนึ่งช่วงเวลา */
 function advance(dt) {
   if (S.demo) { S.t = S.hold; const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) { const g = S.target, p = bot(S.bike, S.nav?.pts, S.cars, true, .6, true); if (g && Math.hypot(g.x - S.bike.x, g.z - S.bike.z) < 5) { p.brake = S.bike.v > .2; p.gas = false; } S.fatigue = 0; S.step(dt / n, p); } return; }
   if (mode !== 'play' || paused) return; const p = read(), n = Math.max(1, Math.ceil(dt / .02)); for (let i = 0; i < n && !paused && mode === 'play'; i++) S.step(dt / n, p); snd.engine(S.bike.v, p.gas, true, S.fx.rain);
-  if (!S.job && S.fatigue > CFG.fatigue.warn && (restT -= dt) < 0) { restT = .5; const b = S.bike; S.restNav = S.jobs.rest.map(q => [Math.hypot(q.x - b.x, q.z - b.z), q]).sort((a, c) => a[0] - c[0])[0][1]; S.nav = S.roads.route(S.here(), S.restNav, { toll: S.useToll }); S.navT = 1; }
+  const b = S.bike, cop = S.law.cop; snd.siren(S.law.chasing ? Math.max(.15, 1 - Math.hypot(cop.bike.x - b.x, cop.bike.z - b.z) / 60) : 0); if (S.tank < CFG.tank.low !== low) { low = !low; if (low) hud.toast('น้ำมันใกล้หมด แวะปั๊มจุดส้มบนแผนที่'); }
+  /* ไม่มีงาน: ลูกศรพาไปปั๊ม จุดพัก หรือมุมลับใกล้ตัวในโหมดขี่เล่น */
+  if (!S.job && (restT -= dt) < 0) { restT = .5; const near = L => L.map(q => [Math.hypot(q.x - b.x, q.z - b.z), q]).sort((a, c) => a[0] - c[0])[0]?.[1], [say, to] = S.free ? ['', near(S.finds.marks(b))] : S.tank < CFG.tank.low ? ['ไปเติมที่ ', near(S.pumps)] : S.fatigue > CFG.fatigue.warn ? ['จุดพัก ', near(S.jobs.rest)] : []; S.aid = to ? { say, to: S.free ? { name: 'มีอะไรบางอย่างแถวนี้' } : to } : null; if (to) { S.nav = S.roads.route(S.here(), to, { toll: S.useToll || S.free }); S.navT = 1; } }
   if (chat && (chat.t -= dt) <= 0) { const L = chat.g.ep.lines; if (chat.i < L.length) { hud.talk(chat.g.who.name, L[chat.i++], chat.g.who.color); chat.t = 6.5; } else { hud.talk(); chat = null; } }
 }
 let was = performance.now(), T = []; function loop(now) { requestAnimationFrame(loop); const ms = now - was; was = now; if (document.hidden) return; const dt = Math.min(.1, ms / 1000); advance(dt); draw(dt, now); T.push(ms); if (T.length >= 90) { pace(T.sort((a, b) => a - b)[45]); T = []; } }
