@@ -62,5 +62,7 @@
   ],
   "canal": [[-185, -240], [-175, -60], [-168, 60], [-180, 200]],
   "cameras": ["y3", "b2", "e1", "e3"],
+  "floods": [["soi-nan", 0.5, 22], ["soi-samunprai", 0.35, 18], ["soi-lud", 0.3, 20], ["soi-tiam", 0.5, 16], ["talad-link", 0.5, 20], ["siam-w", 0.25, 16], ["suk-w", 0.72, 18]],
+  "humps": [["soi-tong", 0.5], ["soi-tiam", 0.25], ["soi-samunprai", 0.2], ["soi-samunprai", 0.8], ["soi-dek", 0.3], ["soi-tiw", 0.72], ["soi-maew", 0.35], ["soi-lud", 0.15], ["soi-lud", 0.62], ["soi-tan", 0.5], ["soi-condo", 0.4], ["soi-ma", 0.2], ["soi-ma", 0.7]],
   "start": { "road": "siam", "t": 0.3, "side": 1 }
 }

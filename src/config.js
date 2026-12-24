@@ -7,15 +7,21 @@ export const CFG = {
   km: 0.01,                                  // ตัวคูณแปลงระยะเป็นกิโลเมตรบนจอ
   accel: 9, coast: 3.5, brakeSoft: 9, brakeHard: 26, brakeRamp: 0.7,
   offerSec: 10, offerGap: [3, 6],
-  pay: { person: [34, 0.17], food: [30, 0.15] },   // [เริ่มต้น, ต่อระยะ]
+  pay: { person: [50, 0.18], food: [45, 0.16] },   // [เริ่มต้น, ต่อระยะ]
   commission: 0.2, toll: 25,                 // ส่วนแบ่งแอป, ค่าผ่านทางต่อครั้ง
   tank: { use: 0.014, fill: 32, low: 22, push: 0.24 },   // ถังเต็ม = 100 หน่วยละ 1 บาท: ใช้ต่อระยะ, เติมต่อวินาที, จุดเตือน, ความเร็วเมื่อหมดถัง
   law: { red: 60, speed: 50, ped: 80, crash: 80, flee: 2, limit: 10, sight: 48, lose: 62, loseSec: 6, fromDay: 2 },   // ค่าปรับ, ตัวคูณเมื่อหนี, ความเร็วผ่านด่าน, ระยะที่สายตรวจเห็นและคลาด
   people: 26, findRadius: 6.5, findSpeed: 6, freeLoop: 480,   // คนเดินเท้า, ระยะและความเร็วที่ถือว่าเจอมุมลับ, วินาทีต่อครึ่งวันในโหมดขี่เล่น
   pace: 8.5, slack: 20,                      // เวลาที่ให้ = ระยะ / pace + slack
+  traitChance: 0.55,                         // โอกาสที่ลูกค้าจะมีนิสัยพิเศษ (data/traits.json)
   shopWait: [2, 5],                          // วินาทีรอร้านทำอาหาร
   stopRadius: 6, stopSpeed: 2.5, loadSec: 1,
   rating: { start: 4.5, pull: 0.14, hardBrake: 0.5, crash: 0.8, late: 1.5 },
   fatigue: { perSec: 0.27, restSpot: 11, restAny: 2.5, warn: 55, bad: 85 },
-  cars: 26, carsMax: 40, carSpeed: 11
+  cars: 26, carsMax: 40, carSpeed: 11, motos: 16, motoSpeed: 14,
+  rush: [[14, .8], [16, 1], [17.5, 1.35], [18.6, 1.3], [20, .85], [22, .6]],   // [ชั่วโมง, ความหนาแน่นของรถ]
+  weather: { fromDay: 2, chance: 0.55, fill: 55, drain: 110, dry: 45, grip: 0.6, slow: 0.5 },   // ฝนกลางกะ: เริ่มวันที่, โอกาส, วินาทีที่น้ำขังเต็ม/ลด/ถนนแห้ง, แรงเกาะตอนเปียก, ความเร็วที่หายไปในน้ำ
+  surface: { holes: 26, ok: 8 },             // จำนวนหลุม, ความเร็วที่ผ่านได้โดยไม่กระแทก
+  wear: { perUnit: 0.0014, hole: 1.4, hump: 0.6, crash: 0.35, flood: 0.6, price: 2, fix: 14, warn: 45, bad: 18 },   // สภาพรถที่เสียไป, ค่าซ่อมต่อหน่วย, หน่วยที่ซ่อมต่อวินาที, จุดเตือนและใกล้พัง
+  meal: { perSec: 0.19, low: 25, price: 40, fill: 75, eat: 65, tire: 1.6 }   // ความอิ่มที่ลดต่อวินาที, จุดที่หิว, ราคาข้าว, อิ่มขึ้น, สั่งเมื่อต่ำกว่า, เหนื่อยเร็วขึ้นกี่เท่าเมื่อหิว
 };
