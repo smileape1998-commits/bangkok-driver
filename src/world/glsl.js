@@ -1,5 +1,5 @@
 /* shader ทั้งเกม สีทำงานใน sRGB ตรงๆ เพื่อให้เบา
-   aK: 0 ด้าน, 1 ผนังมีหน้าต่าง, 2 เรืองตอนกลางคืน, 3 ผิวถนน (เปียกได้), 4 สว่างตลอด, 5 สีตัวรถตามคัน, 6 ไฟเบรก, 7 สว่างตามสีคัน */
+   aK: 0 ด้าน, 1 ผนังมีหน้าต่าง, 2 เรืองตอนกลางคืน, 3 ผิวถนน (เปียกได้), 4 สว่างตลอด, 5 สีตัวรถตามคัน, 6 ไฟเบรก, 7 สว่างตามสีคัน, 8 สีเงา, 9 สีเงาตามคัน, 10 กระจก, 11 โครเมียม */
 export const cityV = `
 attribute vec3 aC; attribute float aK; attribute vec2 aU;
 varying vec3 vC, vW, vN; varying float vK, vZ; varying vec2 vU;
@@ -9,35 +9,51 @@ void main() {
     p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
   #endif
   #ifdef USE_INSTANCING_COLOR
-    if (aK > 4.5 && aK < 5.5 || aK > 6.5) vC *= instanceColor.rgb;
+    if (aK > 4.5 && aK < 5.5 || aK > 6.5 && aK < 7.5 || aK > 8.5 && aK < 9.5) vC *= instanceColor.rgb;
   #endif
   p = modelMatrix * p; vN = mat3(modelMatrix) * n; vW = p.xyz; vK = aK; vU = aU;
   p = viewMatrix * p; vZ = -p.z; gl_Position = projectionMatrix * p;
 }`;
 export const cityF = `
 precision highp float;
-uniform vec3 uSun, uSky, uGnd, uFog; uniform vec3 uDir; uniform float uNight, uWet, uT, uNear, uFar;
+uniform vec3 uSun, uSky, uGnd, uFog, uZen; uniform vec3 uDir; uniform float uNight, uWet, uT, uNear, uFar, uShade; precision highp sampler2DShadow; uniform sampler2DShadow uShadow; uniform sampler2D uNoise; uniform mat4 uSunM;
 varying vec3 vC, vW, vN; varying float vK, vZ; varying vec2 vU;
 #ifdef CUT
 uniform vec4 uCut; uniform float uCutZ;
 #endif
 float h21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
+float n21(vec2 p) { return texture2D(uNoise, p / 256.).r; }
+/* สิ่งที่สะท้อนบนผิวเงา: ฟ้า แถวตึก ไฟเมืองตอนกลางคืน และพื้น */
+vec3 env(vec3 r) {
+  float y = r.y, b = .16 + .09 * sin(r.x * 7. + vW.x * .09) + .07 * sin(r.z * 11. + vW.z * .11); vec3 s = mix(uFog, uZen, smoothstep(0., .7, y)); s = mix(uFog * .5 + uGnd * .16, s, smoothstep(b - .03, b + .03, y));
+  s += uNight * vec3(1., .74, .42) * smoothstep(.75, 1., sin(r.x * 23. + vW.x * .3) * sin(r.z * 19. + vW.z * .3)) * smoothstep(.0, .1, y) * (1. - smoothstep(.25, .6, y)) * 1.3; return mix(uGnd * .34, s, smoothstep(-.08, .05, y));
+}
+/* เงาของเมืองจากดวงอาทิตย์ */
+float shade(vec3 n) {
+  if (uShade < .02) return 1.; vec3 p = (uSunM * vec4(vW + n * .34, 1.)).xyz; if (max(abs(p.x - .5), abs(p.y - .5)) > .495) return 1.; float s = texture(uShadow, p);
+  return mix(1., s, uShade * (1. - smoothstep(.4, .49, max(abs(p.x - .5), abs(p.y - .5)))));
+}
 void main() {
   #ifdef CUT
-    if (vZ < uCutZ && vW.y > CUT) { float d = length((gl_FragCoord.xy - uCut.xy) / uCut.z); float g = fract(dot(floor(gl_FragCoord.xy), vec2(.7548, .5698))); if (d < .75 + g * .35) discard; }
+    if (vZ < uCutZ && vW.y > CUT) { float d = length((gl_FragCoord.xy - uCut.xy) / uCut.z); float g = fract(dot(floor(gl_FragCoord.xy), vec2(.7548, .5698))); if (d < .75 + g * .35 || vZ < 1.6 + g * 2.) discard; }   // ของที่จ่อหน้ากล้องจางหายไปเลย
   #endif
   vec3 n = normalize(vN), c = vC; float k = floor(vK + .5), up = n.y * .5 + .5;
-  vec3 light = mix(uGnd, uSky, up) + uSun * max(0., dot(n, uDir));
+  float sh = shade(n); vec3 light = mix(uGnd, uSky, up) * mix(.8, 1., sh) + uSun * 1.12 * max(0., dot(n, uDir)) * sh, R = vec3(0.); float fr = 0., near = 1. - smoothstep(50., 80., vZ);
+  if (k > 5.5 || k == 1. && near > 0. || k == 3. && uWet > .01) { vec3 V = normalize(cameraPosition - vW); R = reflect(-V, n); fr = pow(1. - max(0., dot(n, V)), 4.); }   // คิดเงาสะท้อนเฉพาะผิวที่ใช้
   if (k == 1.) {
     vec2 g = vU / vec2(2.6, 3.), f = fract(g), id = floor(g); float w = step(.2, f.x) * step(f.x, .82) * step(.28, f.y) * step(f.y, .8), r = h21(id + floor(vC.rg * 255. + .5));
     w *= 1. - smoothstep(70., 150., vZ) * .5; vec3 glass = mix(vec3(.36, .47, .6), uFog, .35) * (.8 + .4 * r);
     vec3 lit = mix(vec3(1., .78, .42), vec3(.72, .86, 1.), step(.72, fract(r * 7.))) * (.75 + .35 * r);
     float rim = step(.16, f.x) * step(f.x, .86) * step(.24, f.y) * step(f.y, .84) - w, sill = step(.93, f.y); c *= 1. - .16 * sill; c = mix(c, c * .55 + .3, rim * .55);   // ขอบชั้นและวงกบ
-    c = mix(c * light, mix(glass * (light * .7 + .2) * (.8 + .35 * step(f.x + f.y * .5, .75)), lit, step(.52, r) * uNight), w);
-    c *= mix(.8, 1., smoothstep(0., 3.4, vW.y));
+    c = mix(c * light, mix(glass * (light * .7 + .2) * (.88 + .18 * step(f.x + f.y * .5, .75)), lit, step(.52, r) * uNight), w);
+    if (near > 0.) { c += w * near * env(R) * (.1 + .5 * fr) * (1. - uNight * .6); float dirt = n21(vec2(vU.x * .9, vU.y * .22)) * n21(vU * 3.1); c *= 1. - (1. - w) * near * (.09 * smoothstep(.25, .8, dirt) + .03 * h21(floor(vU * 9.)) * (1. - smoothstep(14., 40., vZ))); }   // คราบน้ำฝนกับผิวปูน
+    c *= mix(.72, 1., smoothstep(0., 3.4, vW.y));
   } else if (k == 2.) c = mix(c * light, c * 1.12, .35 + .65 * uNight);
-  else if (k == 3.) { float gr = h21(floor(vW.xz * 5.)) - .5, pa = sin(vW.x * .07 + 2. * sin(vW.z * .05)) * sin(vW.z * .09); c *= 1. + (gr * .1 + pa * .07) * (1. - smoothstep(20., 70., vZ)); c *= light * (1. - uWet * .28); float s = sin(vW.x * .31 + 1.7 * sin(vW.z * .13)) * sin(vW.z * .27 + 1.3 * sin(vW.x * .17)); c += uWet * smoothstep(.35, .95, s) * (.05 + .09 * uNight) * mix(uSky * 1.4, vec3(1., .72, .5), uNight); }
-  else if (k == 4. || k == 7.) c = c; else if (k == 6.) c *= .55 + .6 * uNight;
+  else if (k == 3.) { if (vZ < 70.) { float nr = 1. - smoothstep(10., 34., vZ), gr = texture2D(uNoise, vW.xz * .02).g - .5; gr = mix(gr, (texture2D(uNoise, vW.xz * .066).b - .5) * 1.7, nr * .7) + (n21(vW.xz * .55) - .5) * 1.1; if (nr > 0.) { float ck = abs(n21(vW.xz * .33) + n21(vW.xz * 1.3) * .35 - .68); c *= 1. - .22 * smoothstep(.45, .65, n21(vW.xz * .09)) * nr * (1. - smoothstep(0., .012, ck)); } float pa = sin(vW.x * .07 + 2. * sin(vW.z * .05)) * sin(vW.z * .09); c *= 1. + (gr * .1 + pa * .07) * (1. - smoothstep(20., 70., vZ)); } c *= light * (1. - uWet * .28); if (uWet > .01) { float s = sin(vW.x * .31 + 1.7 * sin(vW.z * .13)) * sin(vW.z * .27 + 1.3 * sin(vW.x * .17)); c += uWet * smoothstep(.35, .95, s) * (.05 + .09 * uNight) * mix(uSky * 1.4, vec3(1., .72, .5), uNight); vec3 rr = R; rr.xz += (n21(vW.xz * 2.4 + uT * .4) - .5) * .12; c = mix(c, env(normalize(rr)), uWet * clamp(fr * 1.1 + .05, 0., .72)); } }
+  else if (k == 4. || k == 7.) c = c; else if (k == 6.) c = c * (.55 + .6 * uNight) + env(R) * fr * .5;
+  else if (k == 8. || k == 9.) { float sp = pow(max(0., dot(R, uDir)), 90.) * sh; c = c * light * .94 + env(R) * (.07 + .75 * fr) + uSun * sp * 2.6; }
+  else if (k == 10.) { c = c * light * .5 + env(R) * (.3 + .7 * fr) + uSun * pow(max(0., dot(R, uDir)), 160.) * sh * 3.; }
+  else if (k == 11.) { c *= env(R) * 1.25 + .1 + uSun * pow(max(0., dot(R, uDir)), 40.) * sh * 1.6; }
   else c *= light;
   gl_FragColor = vec4(mix(c, uFog, smoothstep(uNear, uFar, vZ)), 1.);
 }`;
@@ -63,7 +79,7 @@ export const rainF = `precision mediump float; varying float vA; uniform float u
 export const signV = `attribute vec2 aU; varying vec2 vU; varying float vZ; varying vec3 vW; void main() { vU = aU; vW = position; vec4 p = viewMatrix * vec4(position, 1.); vZ = -p.z; gl_Position = projectionMatrix * p; }`;
 export const signF = `
 precision highp float; uniform sampler2D uMap; uniform float uNight, uNear, uFar, uCutZ; uniform vec3 uFog, uSky; uniform vec4 uCut; varying vec2 vU; varying float vZ; varying vec3 vW;
-void main() { if (vZ < uCutZ && length((gl_FragCoord.xy - uCut.xy) / uCut.z) < .95) discard; vec3 c = texture2D(uMap, vU).rgb; c *= mix(uSky + .35, vec3(1.12), uNight); gl_FragColor = vec4(mix(c, uFog, smoothstep(uNear, uFar, vZ)), 1.); }`;
+void main() { if (vZ < uCutZ && (vZ < 3. || length((gl_FragCoord.xy - uCut.xy) / uCut.z) < .95)) discard; vec3 c = texture2D(uMap, vU).rgb; c *= mix(uSky + .35, vec3(1.12), uNight); gl_FragColor = vec4(mix(c, uFog, smoothstep(uNear, uFar, vZ)), 1.); }`;
 /* ท้องฟ้า: ไล่สี เมฆ แสงอาทิตย์ ดาว และเงาตึกไกลๆ ที่ขอบฟ้า วาดหลังเมืองจึงเสียแรงเฉพาะส่วนที่เห็นฟ้า */
 export const skyV = `uniform mat4 uInv; varying vec3 vD; void main() { vec4 p = uInv * vec4(position.xy, 1., 1.); vD = p.xyz / p.w - cameraPosition; gl_Position = vec4(position.xy, 1., 1.); }`;
 export const skyF = `

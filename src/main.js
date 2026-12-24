@@ -8,7 +8,11 @@ import { save, keep, restart, testing } from './save.js';
 import { Shift } from './game/shift.js';
 import { bot } from './game/bot.js';
 import { plan, byId, news as pickNews, EVENTS } from './game/events.js';
-import { $, canvas, pace } from './world/core.js';
+import * as core from './world/core.js';
+import { makeBike, STOCK } from './world/bike.js';
+import * as models from './world/models.js';
+import { Clay } from './world/clay.js';
+const { $, canvas, pace } = core;
 import * as view from './world/view.js';
 import * as hud from './ui/hud.js';
 import * as scr from './ui/screens.js';
@@ -22,11 +26,13 @@ const Q = new URLSearchParams(location.search), clip = Q.has('clip'); if (Q.has(
 let S = null, mode = 'menu', paused = false, chat = null, restT = 0, warned = {};
 const today = () => Q.has('event') ? byId(Q.get('event')) : plan(save.seed, save.day);
 /* ฉากหลังเมนู: คนขับอัตโนมัติวนรับงานไปเรื่อยๆ */
-function demo(hour = 18.6, events = []) { S = new Shift(MAP, { events, spells: events.some(e => e.effects.rain) ? [[0, 24]] : [], demo: true, on: k => { if (k === 'offer') setTimeout(() => S.demo && S.accept(), 0); } }); S.t = (hour - CFG.clock[0]) / (CFG.clock[1] - CFG.clock[0]) * CFG.shiftSec; S.hold = S.t; view.mount(S); mode = clip ? 'clip' : 'menu'; $('hud').hidden = true; $('tired').hidden = true; chat = null; }
-function home() { demo(); scr.menu({ start() { snd.wake(); snd.sfx('tap'); if (save.ending) return finale(); if (!save.how) return scr.howto(() => { save.how = true; keep(); paper(); }); paper(); }, how: () => scr.howto(), free() { snd.wake(); snd.sfx('accept'); play([], true); } }); }
+function demo(hour = 18.6, events = []) { S = new Shift(MAP, { events, spells: events.some(e => e.effects.rain) ? [[0, 24]] : [], demo: true, on: k => { if (k === 'offer') setTimeout(() => S.demo && S.accept(), 0); } }); S.t = (hour - CFG.clock[0]) / (CFG.clock[1] - CFG.clock[0]) * CFG.shiftSec; S.hold = S.t; view.mount(S); mode = clip ? 'clip' : 'menu'; $('hud').hidden = true; $('tired').hidden = true; chat = null; gear(); }
+function home() { demo(); scr.menu({ start() { snd.wake(); snd.sfx('tap'); if (save.ending) return finale(); if (!save.how) return scr.howto(() => { save.how = true; keep(); paper(); }); paper(); }, how: () => scr.howto(), free() { snd.wake(); snd.sfx('accept'); play([], true); }, garage }); }
+/* แต่งรถ: ของแต่งหน้าตาฟรีและเปลี่ยนได้ตลอด อะไหล่ใช้เงินเก็บก้อนเดียวกับค่าห้อง */
+function garage() { mode = 'garage'; snd.wake(); snd.sfx('tap'); view.garage(S, true); scr.garage({ set(o) { save.look = { ...STOCK, ...save.look, ...o }; keep(); view.dress(save.look); view.pop(); snd.sfx('tap'); }, pose: view.pose, spin: view.spin, try: id => gear(id), bought() { gear(); view.pop(); snd.sfx('cash'); }, done() { snd.sfx('tap'); home(); } }); }
 function paper() { const ev = today(); scr.news(save.day, pickNews(save.seed, save.day, ev), ev, MAP, () => { snd.wake(); snd.sfx('accept'); play(ev); }, outlook(forecast(save.seed, save.day, ev))); }
 
-const gear = () => { const f = save.finds; view.wear([...S.free ? [] : save.gear, f.includes('claw') && 'duck', f.includes('garden') && 'garland', f.length >= S.finds.list.length && 'gold']); };
+const gear = extra => { const f = save.finds; view.wear([...S.free ? [] : save.gear, extra, f.includes('claw') && 'duck', f.includes('garden') && 'garland', f.length >= S.finds.list.length && 'gold']); };
 function play(events, free = false) {
   S = new Shift(MAP, { day: save.day, events, rating: save.rating, fatigue: save.fatigue, seen: { ...save.seen }, tank: free ? 100 : save.tank, cond: free ? 100 : save.cond, meal: save.meal, gear: save.gear, spells: free ? forecast(Math.floor(Math.random() * 9999), 3) : forecast(save.seed, save.day, events), finds: save.finds, hints: save.hints, free, on }); S.useToll = save.useToll; if (Q.has('hour')) S.t = (+Q.get('hour') - CFG.clock[0]) / (CFG.clock[1] - CFG.clock[0]) * CFG.shiftSec; view.mount(S); gear(); hud.mapBase(S.roads); mode = 'play'; warned = {}; $('hud').classList.toggle('free', free); app(); paused = false; chat = null; reset(); scr.show(null); hud.offer(S); hud.talk(); toll(); $('hud').hidden = false; hud.toast(free ? 'ขี่ไปไหนก็ได้ เห็น ? บนแผนที่ให้ลองเข้าไปดู' : 'รองานเด้งสักครู่ ขี่เล่นไปก่อนได้');
 }
@@ -78,6 +84,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 
 /* เดินเกมหนึ่งช่วงเวลา */
 function advance(dt) {
+  if (mode === 'garage') return;
   if (S.demo) { S.t = S.hold; const n = Math.max(1, Math.ceil(dt / .034)); for (let i = 0; i < n; i++) { const g = S.target, p = bot(S.bike, S.nav?.pts, S.cars, true, .6, true); if (g && Math.hypot(g.x - S.bike.x, g.z - S.bike.z) < 5) { p.brake = S.bike.v > .2; p.gas = false; } S.fatigue = 0; S.step(dt / n, p); } return; }
   if (mode !== 'play' || paused) return; const p = read(), n = Math.max(1, Math.ceil(dt / .02)); for (let i = 0; i < n && !paused && mode === 'play'; i++) S.step(dt / n, p); snd.engine(S.bike.v, p.gas, true, S.sky.rain ? 1 : 0, S.rpm, S.g, Math.min(1, S.cars.list.filter(c => c.on && Math.abs(c.x - S.bike.x) + Math.abs(c.z - S.bike.z) < 34).length / 10));
   const b = S.bike, cop = S.law.cop; snd.siren(S.law.chasing ? Math.max(.15, 1 - Math.hypot(cop.bike.x - b.x, cop.bike.z - b.z) / 60) : 0); if (S.tank >= CFG.tank.low) warned.tank = false; else once('tank', 'น้ำมันใกล้หมด แวะปั๊มจุดส้มบนแผนที่'); if (S.cond < CFG.wear.bad) once('weak', 'รถใกล้พัง เครื่องสะดุดแล้ว แวะอู่จุดม่วง', 'bad'); else if (S.cond < CFG.wear.warn) once('cond', 'รถเริ่มรวน ซ่อมได้ที่อู่จุดม่วงบนแผนที่'); if (S.meal >= CFG.meal.low) warned.meal = false; else if (!S.free) once('meal', 'หิวแล้ว เหนื่อยเร็วขึ้น จุดเขียวมีของกิน');
@@ -88,5 +95,5 @@ function advance(dt) {
 let was = performance.now(), T = []; function loop(now) { requestAnimationFrame(loop); const ms = now - was; was = now; if (document.hidden) return; const dt = Math.min(.1, ms / 1000); advance(dt); draw(dt, now); T.push(ms); if (T.length >= 90) { pace(T.sort((a, b) => a - b)[45]); T = []; } }
 function draw(dt, now) { if (view.frame(S, dt, mode)) setTimeout(() => snd.sfx('thunder'), 500); if (mode === 'play') hud.update(S, view.heading(S), now); }
 if (clip) { document.body.classList.add('clip'); demo(+Q.get('hour') || 20, today()); scr.show(null); canvas.addEventListener('click', () => { location.search = ''; }); } else home();
-if (import.meta.env.DEV) window.T = { get S() { return S; }, view, hud, scr, save, bot, advance, draw, play, finish, finale, home, paper, EVENTS, CFG, stopLoop: () => { loop = () => {}; }, get paused() { return paused; } };
+if (import.meta.env.DEV) window.T = { core, makeBike, models, Clay, get S() { return S; }, view, hud, scr, save, bot, advance, draw, play, finish, finale, home, paper, EVENTS, CFG, stopLoop: () => { loop = () => {}; }, get paused() { return paused; } };
 if (!Q.has('still')) requestAnimationFrame(loop);

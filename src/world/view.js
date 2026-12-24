@@ -1,5 +1,5 @@
 /* ประกอบฉากของหนึ่งกะ: เมือง รถ มอไซค์ กล้อง ลูกศรนำทาง จุดหมาย ฝน */
-import { THREE, GL, U, gl, scene, cam, Kit, mat, solid, rgb, sky, damp, wrap, clamp, calm, size, $ } from './core.js';
+import { THREE, GL, U, gl, scene, cam, Kit, mat, solid, rgb, sky, damp, wrap, clamp, calm, size, castSun, $ } from './core.js';
 import { buildCity, barriers } from './city.js';
 import { makeBike } from './bike.js';
 import { makeTraffic } from './traffic.js';
@@ -20,35 +20,51 @@ scene.add(chev, beam, pin, lamp, rain, puffs);
 /* ท้องฟ้า: สามเหลี่ยมใบเดียวเต็มจอ */
 const dome = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); const m = new THREE.Mesh(g, mat(GL.skyV, GL.skyF, { uInv: { value: new THREE.Matrix4() } }, { depthWrite: false })); m.frustumCulled = false; m.renderOrder = 1; return m; })(); scene.add(dome);
 /* มุมกล้อง: สูง ห่าง มองล่วงหน้า ความสูงที่มอง เลนส์ / tall = ตัวคูณระยะเมื่อจอตั้ง */
-const VIEW = { near: { h: 4.9, r: 9.6, ahead: 9, look: 2, fov: 52, tall: 1.08 }, high: { h: 27, r: 19, ahead: 6.5, look: 1, fov: 45, tall: 1.06 }, menu: { h: 6.2, r: 13, ahead: 4, look: 3, fov: 50, tall: 1.15 }, clip: { h: 4.6, r: 10.5, ahead: 9, look: 2.6, fov: 54, tall: 1 } }; let room = 12, up = 0;
+const VIEW = { near: { h: 4.1, r: 8, ahead: 9, look: 1.9, fov: 53, tall: 1.12 }, high: { h: 27, r: 19, ahead: 6.5, look: 1, fov: 45, tall: 1.06 }, menu: { h: 4.6, r: 9.6, ahead: 4, look: 3, fov: 50, tall: 1.15 }, clip: { h: 4.6, r: 10.5, ahead: 9, look: 2.6, fov: 54, tall: 1 } }; let room = 12, up = 0;
 /* ระยะถอยกล้องได้ไกลสุดก่อนชนตึก */
 function clear(b, a, r) { const sx = Math.sin(a), sz = Math.cos(a); for (let d = 3; d <= r + 1.5; d += .7) for (const o of [-.9, .9]) if (city.solidAt(b.x + sx * d + sz * o, b.z + sz * d - sx * o)) return Math.max(4, d - 1.6); return r; }
 
-export function mount(S) {   // เมืองสร้างครั้งเดียว ที่เหลือเปลี่ยนตามกะ
-  if (!city) { city = buildCity(S.roads); scene.add(city.group); places = buildPlaces(S.roads); scene.add(places.group); bike = makeBike(); scene.add(bike.group); }
+export function mount(S) { if (stage) garage(S, false);   // เมืองสร้างครั้งเดียว ที่เหลือเปลี่ยนตามกะ
+  if (!city) { city = buildCity(S.roads); scene.add(city.group); places = buildPlaces(S.roads); scene.add(places.group); bike = makeBike({ look: save.look }); scene.add(bike.group); }
   if (dyn) { scene.remove(dyn); dyn.traverse(o => { if (o.geometry) o.geometry.dispose(); o.material?.uniforms?.uMap?.value.dispose(); }); } dyn = new THREE.Group(); traffic = makeTraffic(S.cars, S.roads); life = makeLife(S); dyn.add(traffic.group, life.group); const b = barriers(S.roads); if (b) dyn.add(b); scene.add(dyn); yaw = S.bike.yaw; cloud = S.sky.cloud; fall = S.sky.rain ? 1 : 0; dist = 1;
 }
-export const wear = list => bike.wear(list), critter = k => life[k]();   // ของแต่งรถ และหมา/นกในมุมลับ
+export const wear = list => bike.wear(list), dress = look => bike.dress(look), critter = k => life[k]();   // ของแต่งรถ และหมา/นกในมุมลับ
 export const bump = f => { shake = calm ? 0 : Math.min(1, f / 14); };
 export const hop = f => { bike.jolt(f); if (!calm) shake = Math.min(.5, f / 40); };
 /* ละอองตามสิ่งที่เกิด: ชน ตกหลุม ลุยน้ำ ควันเครื่อง */
 export const burst = (S, kind, n = 14) => { const b = S.bike; puff(kind, b.x - Math.sin(b.yaw) * 1.2, .6, b.z - Math.cos(b.yaw) * 1.2, calm ? n >> 1 : n, 4); };
 function trails(S, dt) { const b = S.bike, v = Math.abs(b.v), y = b.y + .35; if ((trail -= dt) > 0) return; trail = .06; const bx = b.x + Math.sin(b.yaw) * 1.3, bz = b.z + Math.cos(b.yaw) * 1.3; if (S.depth > .12 && v > 3) puff('splash', bx, y, bz, 9, 2 + v * .22); else if (S.sky.wet > .5 && v > 11) puff('splash', bx, b.y + .25, bz, 3, 1.8); if (!S.demo && S.cond < 24 && !S.free) puff('smoke', bx, y + .3, bz, 1, .5); if (b.slip > 0 && v > 5) puff(S.sky.wet > .3 ? 'splash' : 'dust', bx, y, bz, 2, 2); const c = S.cars.stall; if (c && Math.random() < .3 && Math.hypot(c.x - b.x, c.z - b.z) < 70) puff('smoke', c.x - Math.sin(c.yaw) * 2.4, 1.7, c.z - Math.cos(c.yaw) * 2.4, 1, .4); }
 /* mode: 'play' ตามหลัง, 'menu' ลอยวนรอบ, 'over' หลังใบสรุป, 'clip' ต่ำและใกล้, 'shot' ถ่ายรูป */
+/* ห้องแต่งรถ: จอดกลางถนนหน้าอู่ กล้องวนรอบ ลากหมุนได้ */
+let stage = null; const base = (() => { const k = new Kit(); k.flat(0, 0, 0, 2, 3.7, '#0c0e18'); const m = k.mesh(mat(GL.glowV, GL.glowF, { uAmt: { value: .95 } }, { transparent: true, depthWrite: false })); m.renderOrder = 1; m.visible = false; scene.add(m); return m; })();
+export function garage(S, on) {
+  for (const o of [lamp, pin, puffs, dyn]) o.visible = !on; base.visible = !!on; if (!on) { stage = null; bike.solo(false); bike.raincoat(false); return; }
+  const g = S.garages.find(g => g.e.kind === 'main') || S.garages[0], c = S.roads.at(g.e, g.s, 0), yaw = Math.atan2(g.e.dx, g.e.dz), a = Math.atan2(c.x - g.x, c.z - g.z), side = Math.sin(a) * -Math.sin(yaw + 1.57) + Math.cos(a) * -Math.cos(yaw + 1.57) > 0 ? 1 : -1; stage = { b: { x: c.x, y: 0, z: c.z, yaw, v: 0, steer: 0, hold: 0 }, a: yaw + Math.PI + side * -.75, p: .2, da: 0, idle: 0, hour: 16, night: false, rider: false, pad: [0, 0], r: 0 }; Object.assign(stage, { home: stage.a }); castSun(1e6, 1e6, 0);
+}
+export const pose = o => { if (!stage) return; Object.assign(stage, o); bike.solo(!stage.rider); bike.raincoat(!!stage.coat); }, spin = (dx, dy) => { if (stage) { stage.a -= dx * .009; stage.da = -dx * .009; stage.p = clamp(stage.p + dy * .004, .03, .62); stage.idle = -4; } }, pop = () => bike.jolt(calm ? 0 : 8);
+function showroom(S, dt) {
+  const G = stage, b = G.b, W = innerWidth, H = innerHeight, tall = W < H, [pw, ph] = G.pad; U.uT.value += dt; G.hour = damp(G.hour, G.night ? 19.7 : 16, 5, dt); if (!dt) G.hour = G.night ? 19.7 : 16; sky(G.hour, 0); U.uWet.value = 0; chev.visible = beam.visible = rain.visible = false; places.tick(0); city.tick(b); const y = bike.set(b, null, dt); bike.neon(.45 + U.uNight.value * .55); base.position.set(b.x, .25, b.z); base.rotation.y = b.yaw;
+  G.idle += dt; G.da *= Math.exp(-5 * dt); if (G.idle < 0) G.a += G.idle > -3.95 ? G.da : 0; else if (!calm) G.a += dt * .22 * Math.min(1, G.idle);
+  /* ถอยกล้องให้รถพอดีกับพื้นที่ที่แผงเลือกไม่บัง */
+  const fov = tall ? 48 : 34, t = 2 * Math.tan(fov * Math.PI / 360), fw = (W - pw) / H, fh = (H - ph) / H, R = Math.max((G.rider ? 3.3 : 2.75) / (t * fh), 3.55 / (t * fw)); G.r = G.r ? damp(G.r, R, 6, dt) : R; G.mid = damp(G.mid ?? .95, G.rider ? 1.3 : .95, 6, dt); if (Math.abs(cam.fov - fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  const c = Math.cos(G.p) * G.r; cam.position.set(b.x + Math.sin(G.a) * c, y + G.mid + Math.sin(G.p) * G.r, b.z + Math.cos(G.a) * c); A.set(b.x, y + G.mid, b.z); cam.lookAt(A); cam.setViewOffset(W, H, pw / 2, ph / 2, W, H); cam.updateMatrixWorld(); U.uCutZ.value = -1; castSun(b.x, b.z, 1 - U.uNight.value); dome.material.uniforms.uInv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse); gl.render(scene, cam); return false;
+}
 export function frame(S, dt, mode = 'play') {
+  if (stage) return showroom(S, dt);
   const b = S.bike, over = mode === 'over', menu = mode === 'menu' || over, clip = mode === 'clip' || mode === 'shot'; U.uT.value += dt; cloud = damp(cloud, S.sky.cloud, 1.5, dt); fall = damp(fall, S.sky.rain ? 1 : 0, .8, dt); sky(S.hour, cloud); U.uWet.value = S.sky.wet; let thunder = false;
   if (fall > .7 && !calm && !menu) { if ((next -= dt) < 0) { next = 9 + Math.random() * 14; bolt = .4; thunder = true; } if (bolt > 0) { bolt -= dt; const k = Math.max(0, bolt) * .8; U.uSky.value.addScalar(k); U.uZen.value.addScalar(k * .7); } }
-  const y = bike.set(b, S.job, dt); bike.raincoat(S.sky.rain); traffic.tick(S.cars, b, y, U.uT.value); life.tick(dt, U.uT.value); city.tick(); places.tick(S.sky.flood); if (dt) trails(S, dt); puffStep(dt, gl.domElement.height); lamp.position.set(b.x, y, b.z); lamp.rotation.y = b.yaw; lamp.material.uniforms.uAmt.value = U.uNight.value * .55;
+  const y = bike.set(b, S.job, dt); bike.raincoat(S.sky.rain); traffic.tick(S.cars, b, y, U.uT.value); life.tick(dt, U.uT.value); city.tick(b); places.tick(S.sky.flood); if (dt) trails(S, dt); puffStep(dt, gl.domElement.height); lamp.position.set(b.x, y, b.z); lamp.rotation.y = b.yaw; lamp.material.uniforms.uAmt.value = U.uNight.value * .55;
   rain.visible = fall > .05; rain.material.uniforms.uAmt.value = fall; rain.material.uniforms.uAt.value.set(b.x, 0, b.z);
   /* กล้องหมุนตามรถอย่างนุ่มนวล */
   const tall = cam.aspect < 1, high = mode === 'play' && save.view === 'high', fast = Math.min(1, Math.abs(b.v) / 29), back = b.v < -.5 ? 0 : 1; yaw += wrap(b.yaw - yaw) * (1 - Math.exp(-(high ? 2.2 + Math.min(2, Math.abs(b.v) * .1) : 3.4) * dt)) * back; if (menu && !calm) orbit = Math.sin(U.uT.value * .12) * .55; dist = damp(dist, 1 + fast * .28, 1.6, dt);
-  const V = high ? VIEW.high : menu ? VIEW.menu : clip ? VIEW.clip : VIEW.near, D = dist * (tall ? V.tall : 1), a = yaw + (menu ? orbit : 0), ahead = V.ahead, look = V.look; let h = V.h * D, r = V.r * D;
+  const V = high ? VIEW.high : menu ? VIEW.menu : clip ? VIEW.clip : VIEW.near, D = dist * (tall ? V.tall : 1), a = yaw + (menu ? orbit : 0), look = V.look; let h = V.h * D, r = V.r * D, ahead = V.ahead;
   const fov = (tall ? V.fov + 9 : V.fov) + (high || calm ? 0 : fast * 7); if (Math.abs(cam.fov - fov) > .05) { cam.fov = fov; cam.updateProjectionMatrix(); }
-  if (!high) { const hit = clear(b, a, r); room = hit < room ? damp(room, hit, 14, dt) : damp(room, hit, 2.5, dt); if (dt === 0 || room > r) room = Math.min(hit, r); h += (1 - room / r) * 3; r = room; }
-  shake = Math.max(0, shake - dt * 2.4); const sx = shake ? Math.sin(U.uT.value * 71) * shake * .7 : 0, fx = -Math.sin(a), fz = -Math.cos(a); cam.position.set(b.x - fx * r + sx, y + h + sx * .5, b.z - fz * r); A.set(b.x + fx * ahead, y + look, b.z + fz * ahead); cam.lookAt(A); up = damp(up, tall && mode === 'play' && !high && (S.offer || !$('say').hidden) ? .2 : 0, 5, dt); const lift = mode === 'shot' ? .24 : over && tall ? .4 : up > .002 ? up : 0;   // จอตั้ง: ยกภาพขึ้นไม่ให้การ์ดงานบังมอไซค์
+  if (!high) { const hit = clear(b, a, r); room = hit < room ? damp(room, hit, 14, dt) : damp(room, hit, 2.5, dt); if (dt === 0 || room > r) room = Math.min(hit, r); const k = 1 - room / r; h += k * 2.4; ahead *= Math.max(.12, 1 - k * 1.7); r = room; }   // ติดตึก: กล้องยกขึ้นและก้มมองรถ รถจึงไม่หลุดไปใต้ปุ่ม
+  shake = Math.max(0, shake - dt * 2.4); const sx = shake ? Math.sin(U.uT.value * 71) * shake * .7 : 0, fx = -Math.sin(a), fz = -Math.cos(a); cam.position.set(b.x - fx * r + sx, y + h + sx * .5, b.z - fz * r); A.set(b.x + fx * ahead, y + look, b.z + fz * ahead); cam.lookAt(A); up = damp(up, tall && mode === 'play' && !high && (S.offer || !$('say').hidden) ? .2 : 0, 5, dt); const lift = mode === 'shot' ? .24 : over && tall ? .4 : menu && tall ? .36 : up > .002 ? up : 0;   // จอตั้ง: ยกภาพขึ้นไม่ให้การ์ดงานบังมอไซค์
   if (lift) cam.setViewOffset(100 * cam.aspect, 100, 0, lift * 100, 100 * cam.aspect, 100); else if (menu && !tall) cam.setViewOffset(100 * cam.aspect, 100, -20 * cam.aspect, 0, 100 * cam.aspect, 100); else if (cam.view?.enabled) cam.clearViewOffset();
   /* ช่องมองทะลุตึกที่บังมอไซค์ */
   cam.updateMatrixWorld(); P.set(b.x, y + 1, b.z).applyMatrix4(cam.matrixWorldInverse); U.uCutZ.value = -P.z - (high ? 3 : 1.6); P.set(b.x, y + 1, b.z).project(cam); const w = gl.domElement.width, H = gl.domElement.height; U.uCut.value.set((P.x * .5 + .5) * w, (P.y * .5 + .5) * H, Math.min(w, H) * (high ? tall ? .5 : .34 : .26), 0);
+  castSun(b.x, b.z, (1 - U.uNight.value) * (1 - cloud * .85)); bike.neon(.35 + U.uNight.value * .65);
   dome.material.uniforms.uInv.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
   /* เส้นทาง */
   const pts = S.nav?.pts, show = pts && !S.demo && !S.free; let n = 0; if (show) { let skip = 7, total = 0; for (let i = 0; i < pts.length - 1 && n < 16; i++) { const p = pts[i], q = pts[i + 1], L = Math.hypot(q.x - p.x, q.z - p.z); if (L < .1) continue; const r = Math.atan2(-(q.x - p.x), -(q.z - p.z)); for (; skip < L && n < 16; skip += 5.5) { const k = skip / L, left = S.nav.len - total - skip, o = Math.min(p.y > 1 || q.y > 1 ? 1.5 : 3, Math.max(0, left - 6) * .3, skip * .5 + (i ? 0 : 3), i < pts.length - 2 ? Math.max(0, L - skip) * .5 : 9), x = p.x + (q.x - p.x) * k + (q.z - p.z) / L * o, z = p.z + (q.z - p.z) * k - (q.x - p.x) / L * o, e = S.roads.locate(x, z, p.y + (q.y - p.y) * k); if (Math.hypot(x - cam.position.x, z - cam.position.z) < 9) continue; chev.setMatrixAt(n++, M.compose(P.set(x, e.y + .34, z), Q.setFromAxisAngle(UP, r), ONE)); } skip -= L; total += L; } } for (; n < 16; n++) chev.setMatrixAt(n, HIDE); chev.instanceMatrix.needsUpdate = true; chev.visible = !!show;

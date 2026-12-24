@@ -14,6 +14,7 @@ import { FINDS } from '../src/game/finds.js';
 import { Cars } from '../src/game/cars.js';
 import { Law } from '../src/game/law.js';
 import { newBike, drive } from '../src/game/drive.js';
+import LOOKS from '../src/data/looks.json' with { type: 'json' };
 import { forecast } from '../src/game/weather.js';
 import { Surface } from '../src/game/surface.js';
 import { SHOP, kit, gear } from '../src/game/garage.js';
@@ -22,6 +23,7 @@ const seeded = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647;
 if (isMainThread) {
 { // ข้อมูลอ้างถึงของที่มีจริง
   const roads = MAP.roads.map(r => r.id), known = ['speed', 'traffic', 'carSpeed', 'foodJobs', 'personJobs', 'pay', 'offerGap', 'commission', 'rain', 'closed', 'zoneFrom', 'shop', 'shopWeight', 'queue', 'shopPay'], ids = PLACES.spots.map(p => p.id);
+  for (const [k, v] of Object.entries(LOOKS)) { assert(v.name && v.options.length > 1, 'ช่องแต่งรถว่าง ' + k); assert.equal(new Set(v.options.map(o => o[0])).size, v.options.length, 'ตัวเลือกซ้ำ ' + k); for (const [id, t] of v.options) assert(t && (id === '' || /^(#[0-9a-f]{6}|[a-z]+)$/.test(id)), `ตัวเลือกผิดรูปแบบ ${k} ${id}`); }
   for (const e of EVENTS) { assert(e.id && e.headline && e.body, 'อีเวนต์ขาดข้อความ ' + e.id); for (const k of Object.keys(e.effects)) assert(known.includes(k), `อีเวนต์ ${e.id} มีผลที่เกมไม่รู้จัก: ${k}`); for (const c of e.effects.closed || []) assert(roads.includes(c), 'ไม่มีถนน ' + c); if (e.effects.shop) assert(ids.includes(e.effects.shop)); if (e.zone) assert(MAP.zones[e.zone]); assert(tags(e, MAP.zones, MAP.roads, PLACES.spots).length); }
   assert.equal(new Set(EVENTS.map(e => e.id)).size, EVENTS.length, 'id อีเวนต์ซ้ำ'); assert.equal(REG.length, 3); for (const r of REG) { assert.equal(r.episodes.length, 3); for (const q of r.episodes) assert(ids.includes(q.to) && q.choices.length === 2); assert(ids.includes(r.from)); } ok('ข้อมูล JSON');
 }

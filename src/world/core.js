@@ -11,14 +11,22 @@ export const rgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) 
 export const canvas = $('world');
 export const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); gl.outputColorSpace = THREE.LinearSRGBColorSpace;
 export const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(46, 1, .8, 300);
-const v3 = () => ({ value: new THREE.Vector3() });
-export const U = { uSun: v3(), uSky: v3(), uZen: v3(), uGnd: v3(), uFog: v3(), uDir: v3(), uNight: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uNear: { value: 70 }, uFar: { value: 230 }, uCut: { value: new THREE.Vector4() }, uCutZ: { value: 0 } };
+const BUDGET = 1.7e6, LOW = .55; let q = 1; const v3 = () => ({ value: new THREE.Vector3() });
+export const U = { uSun: v3(), uSky: v3(), uZen: v3(), uGnd: v3(), uFog: v3(), uDir: v3(), uNight: { value: 0 }, uWet: { value: 0 }, uT: { value: 0 }, uNear: { value: 70 }, uFar: { value: 230 }, uCut: { value: new THREE.Vector4() }, uCutZ: { value: 0 }, uShade: { value: 0 }, uNoise: { value: null }, uShadow: { value: null }, uSunM: { value: new THREE.Matrix4() } };
+{ const n = 256, r = seeded(77), a = new Uint8Array(n * n * 4).map(() => r() * 256), t = new THREE.DataTexture(a, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; U.uNoise.value = t; }   // ลายจุดสุ่มสำหรับผิวถนนและคราบผนัง อ่านจากภาพเบากว่าคำนวณ
 const share = o => { for (const k in U) o[k] = U[k]; return o; };
 export const mat = (v, f, u = {}, o = {}) => new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: share({ ...u }), ...o });
 export const solid = mat(GL.cityV, GL.cityF), city = mat(GL.cityV, GL.cityF, {}, { defines: { CUT: '1.2' } }), carMat = mat(GL.cityV, GL.cityF, {}, { defines: { CUT: '.25' } });   // CUT = เจาะช่องมองเห็นมอไซค์เฉพาะส่วนที่สูงเกินนี้
 
+/* เงาเมือง: วาดความลึกจากดวงอาทิตย์เฉพาะของที่อยู่กับที่ ทำใหม่เมื่อรถขยับไกลพอ เครื่องช้าจะปิดเอง */
+const SM = matchMedia('(pointer:coarse)').matches ? 1024 : 2048, HALF = 62, sunCam = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 1, 260), rt = new THREE.WebGLRenderTarget(SM, SM, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); rt.depthTexture = new THREE.DepthTexture(SM, SM, THREE.UnsignedIntType); rt.depthTexture.compareFunction = THREE.LessEqualCompare; rt.depthTexture.minFilter = rt.depthTexture.magFilter = THREE.LinearFilter; gl.initRenderTarget(rt); U.uShadow.value = rt.depthTexture; sunCam.layers.set(1);
+const flatMat = new THREE.ShaderMaterial({ vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'void main() { gl_FragColor = vec4(1.); }', side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 3 }), BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); let sx = 1e9, sz = 0, sd = 0;
+export function castSun(x, z, want) {
+  const on = q > LOW + .1 ? want : 0; U.uShade.value = on; if (on < .02) { sx = 1e9; return; } const d = U.uDir.value; if (Math.hypot(x - sx, z - sz) < 14 && Math.abs(d.y - sd) < .012) return; sx = x; sz = z; sd = d.y;
+  sunCam.position.set(x + d.x * 130, d.y * 130, z + d.z * 130); sunCam.lookAt(x, 0, z); sunCam.updateMatrixWorld(); U.uSunM.value.copy(BIAS).multiply(sunCam.projectionMatrix).multiply(sunCam.matrixWorldInverse); const old = scene.overrideMaterial, bg = gl.getRenderTarget(); scene.overrideMaterial = flatMat; gl.setRenderTarget(rt); gl.clear(); gl.render(scene, sunCam); gl.setRenderTarget(bg); scene.overrideMaterial = old;
+}
 /* งบพิกเซลและการลดความละเอียดอัตโนมัติ (แนวเดียวกับเกมก่อน) */
-const BUDGET = 1.7e6, LOW = .55; let q = 1, dpr = 1, was = 0, fixed = false;
+let dpr = 1, was = 0, fixed = false;
 export function size() { const w = innerWidth, h = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2, Math.sqrt(BUDGET / (w * h))) * q; gl.setPixelRatio(dpr); gl.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 export const pace = ms => { if (fixed) return; if (was) { if (ms > was * .88) { q = Math.min(1, q / .8); fixed = true; size(); return; } was = 0; } if (ms > 21 && q > LOW) { was = ms; q *= .8; size(); } };
 addEventListener('resize', size); size();
@@ -33,8 +41,8 @@ export function sky(h, rain = 0) {
 
 /* ---- ปั้นโมเดล: เขียน vertex ลงอาร์เรย์เดียว ---- */
 export class Kit {
-  constructor() { this.P = []; this.N = []; this.C = []; this.K = []; this.U = []; }
-  quad(a, b, c, d, n, col, k = 0, u = [[0, 0], [1, 0], [1, 1], [0, 1]]) { for (const [p, w] of [[a, u[0]], [b, u[1]], [c, u[2]], [a, u[0]], [c, u[2]], [d, u[3]]]) { this.P.push(...p); this.N.push(...n); this.C.push(...col); this.K.push(k); this.U.push(...w); } }
+  constructor() { this.P = []; this.N = []; this.C = []; this.K = []; this.U = []; this.I = []; }
+  quad(a, b, c, d, n, col, k = 0, u = [[0, 0], [1, 0], [1, 1], [0, 1]]) { const i = this.K.length, [x, y, z] = n, [r, g, h] = col; this.P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]); this.N.push(x, y, z, x, y, z, x, y, z, x, y, z); this.C.push(r, g, h, r, g, h, r, g, h, r, g, h); this.K.push(k, k, k, k); this.U.push(u[0][0], u[0][1], u[1][0], u[1][1], u[2][0], u[2][1], u[3][0], u[3][1]); this.I.push(i, i + 1, i + 2, i, i + 2, i + 3); }
   /* กล่อง: ฐานอยู่ที่ y, หมุน yaw, top = ย่อด้านบน */
   box(x, y, z, w, h, d, col, { yaw = 0, k = 0, top = 1, roof = null, rk = 0 } = {}) {
     if (typeof col === 'string') col = rgb(col); if (typeof roof === 'string') roof = rgb(roof); const c = Math.cos(yaw), s = Math.sin(yaw), at = (a, b, e) => [x + a * c + b * s, e, z - a * s + b * c], X = w / 2, Z = d / 2, t = top, u = w => [[0, 0], [w, 0], [w, h], [0, h]];
@@ -48,7 +56,8 @@ export class Kit {
   }
   /* แผ่นนอนพื้น (หน้าหงาย) */
   flat(x, y, z, w, d, col, { yaw = 0, k = 0 } = {}) { if (typeof col === 'string') col = rgb(col); const c = Math.cos(yaw), s = Math.sin(yaw), at = (a, b) => [x + a * c + b * s, y, z - a * s + b * c]; this.quad(at(-w / 2, d / 2), at(w / 2, d / 2), at(w / 2, -d / 2), at(-w / 2, -d / 2), [0, 1, 0], col, k, [[-1, -1], [1, -1], [1, 1], [-1, 1]]); return this; }
-  geo() { const g = new THREE.BufferGeometry(), f = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s)); f('position', this.P, 3); f('normal', this.N, 3); f('aC', this.C, 3); f('aK', this.K, 1); f('aU', this.U, 2); return g; }
+  geo() { const g = new THREE.BufferGeometry(), f = (n, T, m, a, s) => { const o = new T(a.length); for (let i = 0; i < o.length; i++) o[i] = m > 1 ? Math.round(Math.min(1, Math.max(-1, a[i])) * m) : a[i]; g.setAttribute(n, new THREE.BufferAttribute(o, s, m > 1)); }; f('position', Float32Array, 1, this.P, 3); f('normal', Int16Array, 32767, this.N, 3); f('aC', Uint8Array, 255, this.C, 3); f('aK', Uint8Array, 1, this.K, 1); f('aU', Float32Array, 1, this.U, 2); g.setIndex(new THREE.BufferAttribute(new (this.K.length > 65535 ? Uint32Array : Uint16Array)(this.I), 1)); return g; }   // เก็บแบบย่อ ลดหน่วยความจำราวหนึ่งในสาม
+  drop() { this.P = this.N = this.C = this.K = this.U = this.I = null; }
   mesh(m = solid) { return new THREE.Mesh(this.geo(), m); }
 }
 export { THREE, GL };
