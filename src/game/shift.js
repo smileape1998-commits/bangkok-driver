@@ -8,6 +8,7 @@ import { effects } from './events.js';
 import * as R from './rating.js';
 import * as F from './fatigue.js';
 import { due } from './regulars.js';
+import * as Story from './story.js';
 import { People } from './people.js';
 import { Law } from './law.js';
 import { Finds } from './finds.js';
@@ -20,17 +21,24 @@ export const crowd = h => { let i = 0; while (i < RUSH.length - 2 && h > RUSH[i 
 export const newBook = () => ({ person: 0, food: 0, tips: 0, commission: 0, fuel: 0, toll: 0, fine: 0, repair: 0, meal: 0, tickets: 0, jobs: 0, missed: 0, km: 0, best: 0 });
 export const net = b => b.person + b.food + b.tips - b.commission - r0(b.fuel) - b.toll - b.fine - r0(b.repair) - b.meal;
 export class Shift {
-  constructor(map, { day = 1, events = [], rating = CFG.rating.start, fatigue = 0, seen = {}, rnd = Math.random, on = () => {}, demo = false, free = false, tank = 100, finds = [], hints = [], cond = 100, meal = 90, gear: owned = [], spells = [] } = {}) {
-    Object.assign(this, { day, events, rating, fatigue, seen, rnd, on, demo, free, tank, cond, meal, kit: kit(owned), g: 1, rpm: 0, depth: 0, app: true, boost: null, luck: 0, vip: 0, t: 0, book: newBook(), job: null, offer: null, gap: demo ? 1 : 4, offers: 0, useToll: false, still: 0, done: false, live: new Set(), stars: [], nav: null, navT: 0, bumpT: 0, hardT: 0, up: false, met: [], talkT: 0 });
+  constructor(map, { day = 1, events = [], rating = CFG.rating.start, fatigue = 0, seen = {}, rnd = Math.random, on = () => {}, demo = false, free = false, tank = 100, finds = [], hints = [], cond = 100, meal = 90, gear: owned = [], spells = [], story = null } = {}) {
+    Object.assign(this, { day, events, rating, fatigue, seen, rnd, on, demo, free, tank, cond, meal, kit: kit(owned), g: 1, rpm: 0, depth: 0, app: true, boost: null, luck: 0, vip: 0, t: 0, book: newBook(), job: null, offer: null, gap: demo ? 1 : 4, offers: 0, useToll: false, still: 0, done: false, live: new Set(), stars: [], nav: null, navT: 0, bumpT: 0, hardT: 0, up: false, met: [], talkT: 0, story: story && Story.copy(story), told: [], taleAt: day > 1 ? 1 : 2, film: null }); this.told0 = this.story?.n;
     this.roads = new Roads(map); this.fx = effects(events, CFG.clock[0], CFG.commission); this.roads.close(this.fx.closed); this.jobs = new Jobs(this.roads, rnd); this.cars = new Cars(this.roads, rnd);
     const p = this.roads.spot(map.start); this.bike = newBike(p, Math.atan2(-p.e.dx, -p.e.dz)); this.bike.e = p.e; this.pumps = this.jobs.pumps; this.garages = this.jobs.garages; this.sky = new Weather(this.roads, spells); this.surface = new Surface(this.roads); this.finds = new Finds(this.roads, finds, hints); this.people = new People(this.roads, this.cars, rnd); this.law = demo ? null : new Law(this.roads, this.cars, rnd, p, { patrol: free || day >= CFG.law.fromDay });
-    this.cars.breakdown([p, ...this.jobs.spots, ...this.jobs.rest, ...this.pumps, ...this.garages, ...this.surface.holes, ...(this.law ? [this.law.post] : [])]);
+    this.cars.breakdown([p, ...this.jobs.spots, ...this.jobs.rest, ...this.pumps, ...this.garages, ...this.finds.list, ...this.surface.holes, ...(this.law ? [this.law.post] : [])]);
     this.guests = demo || free ? [] : due(day, seen).slice(0, 2);
   }
   get hour() { if (this.free) { const k = (this.t / CFG.freeLoop + .3) % 2; return CFG.clock[0] + (CFG.clock[1] - CFG.clock[0]) * (k < 1 ? k : 2 - k); } return CFG.clock[0] + (CFG.clock[1] - CFG.clock[0]) * Math.min(1, this.t / CFG.shiftSec); }
   get left() { return this.free ? Infinity : Math.max(0, CFG.shiftSec - this.t); }
   get target() { return this.job ? this.job.stage === 'trip' ? this.job.to : this.job.from : null; }
   here() { const b = this.bike; return { e: b.e, s: b.s, x: b.x, z: b.z }; }
+  /* จุดใดก็ได้ในเมืองตาม id: ร้าน ที่พัก ปั๊ม อู่ หรือมุมลับ */
+  place(id) { const q = [...this.jobs.spots, ...this.jobs.rest, ...this.pumps, ...this.garages, ...this.finds.list].find(p => p.id === id); return q && { zone: this.roads.zone(q.x), ...q }; }
+  /* งานของเนื้อเรื่อง: ค่าจ้างเท่างานปกติ แต่ให้เวลามากกว่า จะได้ฟังคนคุย */
+  tale() {
+    const g = this.story && !this.free && this.offers >= this.taleAt && this.left > 120 && Story.next(this.day, this.story, this.told0); if (!g) return null; const f = this.place(g.ep.from), t = this.place(g.ep.to); if (this.roads.shut(f.e) || this.roads.shut(t.e)) return null;
+    const j = this.jobs.build(g.ep.type, f, t, this.here(), this.fx, this.rating, { guest: g, wait: 0 }); if (j) { j.pickTime = r0(j.pickTime * 1.5); j.tripTime = r0(j.tripTime * 1.4); } return j;
+  }
   accept() {
     const j = this.offer; if (!j) return; this.offer = null; this.job = j; const a = this.roads.route(this.here(), j.from); j.clock = Math.max(j.pickTime, a ? r0(a.len / CFG.pace + CFG.slack) : 0); this.navT = 0; this.on('accept', j);
   }
@@ -38,20 +46,21 @@ export class Shift {
   toggleApp() { this.app = !this.app; if (!this.app && this.offer) { this.putBack(this.offer); this.offer = null; } this.gap = 2; this.on('app', this.app); }
   decline(auto = false) { if (!this.offer) return; const j = this.offer; this.offer = null; this.gap = this.wait(); this.putBack(j); this.on(auto ? 'expired' : 'declined', j); }
   /* งานที่ไม่ได้รับ: ลูกค้าประจำกลับมาใหม่ได้ และรางวัลจ่ายสองเท่ายังอยู่ */
-  putBack(j) { if (j.guest) this.guests.push(j.guest); if (j.vip) this.vip = j.vip; }
+  putBack(j) { this.again(j); if (j.vip) this.vip = j.vip; }
+  again(j) { if (j.guest?.story) this.taleAt = this.offers + 2; else if (j.guest) this.guests.push(j.guest); }
   wait() { const [a, b] = CFG.offerGap; return (a + this.rnd() * (b - a)) * this.fx.offerGap * (this.rating < 3 ? 2 : this.rating < 4 ? 1.3 : 1); }
   propose() {
-    this.offers++; let j = null; if (this.guests.length && (this.offers === 2 || this.offers >= 5) && this.left > 90) { const g = this.guests.shift(), f = this.jobs.spot(g.who.from), t = this.jobs.spot(g.ep.to); if (!f.blocked && !t.blocked) j = this.jobs.build(g.who.type, f, t, this.here(), this.fx, this.rating, { guest: g }); }
+    this.offers++; let j = this.tale(); if (!j && this.guests.length && (this.offers === 2 || this.offers >= 5) && this.left > 90) { const g = this.guests.shift(), f = this.jobs.spot(g.who.from), t = this.jobs.spot(g.ep.to); if (!f.blocked && !t.blocked) j = this.jobs.build(g.who.type, f, t, this.here(), this.fx, this.rating, { guest: g }); }
     j ||= this.jobs.make(this.here(), this.fx, this.rating); if (!j) { this.gap = 1; return; } if (this.vip) { j.pay = r0(j.pay * this.vip); j.vip = this.vip; this.vip = 0; } j.ttl = CFG.offerSec; this.offer = j; this.on('offer', j);
   }
   /* จบงานของลูกค้าประจำ: ได้ทิปตามคำตอบ */
-  answer(j, i) { const c = j.guest.ep.choices[i]; this.book.tips += c.tip; this.on('money'); return c; }
+  answer(j, i) { const c = j.guest.ep.choices[i]; if (j.guest.story) Object.assign(this.story.flags, c.set); this.book.tips += c.tip; this.on('money'); return c; }
   finish(j) {
     const late = Math.max(0, -j.clock), kept = this.kept(j), rep = { hard: j.hard, crash: j.crash, late, miss: j.trait && !kept }, s = R.score(rep), tip = (s >= 4.9 && this.rnd() < .45 ? 5 * (1 + Math.floor(this.rnd() * 4)) : 0) + this.luck + (kept ? j.trait.tip : 0), cut = r0(j.pay * this.fx.commission);
     this.book[j.type] += j.pay; this.book.commission += cut; this.book.tips += tip; this.book.jobs++; this.book.best = Math.max(this.book.best, j.pay); this.rating = R.blend(this.rating, s); this.stars.push(s); if (j.trait?.rest) this.fatigue = Math.max(0, this.fatigue - j.trait.rest); this.job = null; this.luck = 0; this.gap = this.wait();
-    if (j.guest) { this.seen[j.guest.who.id] = j.guest.n + 1; this.met.push(j.guest.who.id); this.talkT = this.t + .3; } this.on('done', { job: j, stars: s, tip, cut, kept, say: j.trait ? j.trait[kept ? 'good' : 'bad'] : R.say(rep, j.type) });
+    if (j.guest) { this.talkT = this.t + .3; if (j.guest.story) { this.story.n = j.guest.n + 1; this.told.push(j.guest.n); this.taleAt = this.offers + 3; } else { this.seen[j.guest.who.id] = j.guest.n + 1; this.met.push(j.guest.who.id); } } this.on('done', { job: j, stars: s, tip, cut, kept, say: j.trait ? j.trait[kept ? 'good' : 'bad'] : R.say(rep, j.type) });
   }
-  cancel(why) { const j = this.job; this.job = null; this.book.missed++; this.rating = R.missed(this.rating); this.gap = this.wait(); if (j.guest) this.guests.push(j.guest); this.on('cancel', { job: j, why }); }
+  cancel(why) { const j = this.job; this.job = null; this.book.missed++; this.rating = R.missed(this.rating); this.gap = this.wait(); this.again(j); this.on('cancel', { job: j, why }); }
   /* ล้อกระแทกหรือเบรกหนัก: คนซ้อนกับของข้างหลังรู้สึกตามความนุ่มของเบาะ */
   shaken(n) { const j = this.job; if (j?.stage !== 'trip') return; j.hard += n * this.kit.soft; j.rough += this.kit.soft; }
   hurt(n) { if (!this.demo && !this.free) this.cond = Math.max(0, this.cond - n * this.kit.armor); }
@@ -64,6 +73,8 @@ export class Shift {
   police(k, d) {
     if (k === 'ticket') { this.book.tickets++; if (this.free || this.book.tickets === 1 && !d.fled) d.amount = 0; this.book.fine += d.amount; } if (k === 'coffee') this.fatigue = Math.max(0, this.fatigue - 35); this.on(k, d);
   }
+  /* ระหว่างฉากคุย: เวลาหยุด แต่รถกับคนรอบตัวยังเดิน */
+  idle(dt) { this.cars.step(dt, this.bike, CFG.cars * this.fx.traffic, this.fx.carSpeed, this.sky.wet); this.people.step(dt, this.bike); }
   step(dt, input) {
     if (this.done) return; const b = this.bike, was = b.y; this.t += dt; this.fx = effects(this.events, this.hour, CFG.commission); const fx = this.fx, h = this.hour, C = crowd(h);
     fx.traffic *= C; if (C > 1.15) fx.carSpeed *= .75; const turn = this.sky.step(dt, h), sky = this.sky; if (turn && this.t > 1) this.on(turn); if (sky.rain && !fx.rain) { fx.rain = true; fx.foodJobs *= 1.5; fx.pay *= 1.15; fx.speed *= .93; }
@@ -76,7 +87,7 @@ export class Shift {
     if (r.hard && this.hardT <= 0) { this.hardT = 2.5; const j = this.job; if (j?.stage === 'trip' && (j.type === 'person' || j.trait?.smooth)) { this.shaken(1); this.on('hard', j); } }
     if (r.slip && !this.slid && !this.demo) this.on('slip'); this.slid = r.slip; const jolt = this.demo ? null : this.surface.step(dt, b); if (jolt) { this.shaken(jolt.kind === 'hole' ? .4 : .25); this.hurt(CFG.wear[jolt.kind] * Math.min(2, jolt.force / 11)); this.on('jolt', jolt); }
     const turned = gear(b.v, this.g); this.g = turned.g; this.rpm = turned.rpm; const moved = Math.abs(b.v) * dt; this.hurt((moved * CFG.wear.perUnit + this.depth * CFG.wear.flood * dt * (moved ? 1 : 0)) / this.kit.armor); if (!this.demo && !this.free) this.meal = Math.max(0, this.meal - CFG.meal.perSec * dt);
-    const garage = b.y < 1 && !this.free && this.garages.find(q => Math.hypot(q.x - b.x, q.z - b.z) < CFG.stopRadius), was3 = this.fixing; this.fixing = garage && Math.abs(b.v) < .5 && this.cond < 99.5 ? garage : null; if (this.fixing) { const add = Math.min(100 - this.cond, CFG.wear.fix * dt); this.cond += add; this.book.repair += add * CFG.wear.price; } else if (was3 && this.cond > 99) this.on('fixed');
+    const garage = b.y < 1 && !this.free && this.garages.find(q => Math.hypot(q.x - b.x, q.z - b.z) < CFG.stopRadius), was3 = this.fixing; this.fixing = garage && !this.job?.guest?.story && Math.abs(b.v) < .5 && this.cond < 99.5 ? garage : null; if (this.fixing) { const add = Math.min(100 - this.cond, CFG.wear.fix * dt); this.cond += add; this.book.repair += add * CFG.wear.price; } else if (was3 && this.cond > 99) this.on('fixed');
     const scare = this.people.step(dt, b); if (scare && !this.demo) { this.on('scare', scare); if (this.job?.stage === 'trip' && this.job.type === 'person') this.shaken(1); if (this.law.seen('ped', b)) this.on('siren', 'ped'); }
     if (this.law) for (const [k, d] of this.law.step(dt, b, { tired: this.fatigue })) this.police(k, d);
     const f = this.demo ? null : this.finds.step(b); if (f) this.discover(f);

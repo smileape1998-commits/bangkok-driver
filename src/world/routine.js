@@ -2,6 +2,7 @@
    ตอนสร้างเมือง ไฟล์อื่นเรียก scene() stall() loiter() จองที่ไว้ครั้งเดียว ตอนเล่น makeRoutine() ส่งคนขึ้นเวทีเฉพาะที่อยู่ใกล้ผู้เล่น
    กิจวัตรหนึ่งแบบ = ฟังก์ชันใน RUN: สั่งท่าด้วย act() แล้ว yield วินาทีที่จะทำ หรือ yield { x, z, v } ให้เดินไป  จบแล้ววนใหม่ */
 import { THREE, sight, near, seeded, clamp, wrap } from './core.js';
+import { STORY } from '../game/story.js';
 import { ready, makeFolk, dressed, speedOf, HS } from './folk.js';
 export { ready };
 export const POSTS = [];   /* ที่จองไว้ทั้งเมือง */
@@ -122,8 +123,12 @@ function* fill(p) { const S = p.w.S, t = p.w.beside(S.bike, p.a, .95); yield { .
 function* shelter(p) { const sit = !!p.seat; if (ACT[p.act].open || p.open || p.umb) { act(p, sit ? 'sit' : p.act === 'cheer' ? 'idle' : 'wait', 'umbrella', { over: 'o_umb' }); for (;;) yield 9; } const d = p.room ?? 1.3; yield { x: p.x + p.bx * d, z: p.z + p.bz * d, v: 3, clip: 'run', over: 'o_cover', face: p.yaw + PI * (p.act === 'browse') }; for (;;) { act(p, pick(p, 'cross', 'wait')); yield R(p, 5, 9); } }
 
 /* ---- ลูกค้าของผู้เล่น: ยืนดูมือถือที่ขอบทาง เห็นเราก็โบก เดินมาขึ้นซ้อน ถึงแล้วลงไหว้แล้วเดินจากไป  คนรับของก็คนเดียวกัน แค่ไม่ได้ขึ้นรถ ---- */
+const played = c => dressed(c.who, c.seed, c.wear);   // ตัวละครในเนื้อเรื่องแต่งตัวเหมือนเดิมทุกครั้ง
 const SKIRT = ['office_f', 'student', 'dress', 'granny', 'auntie', 'tourist_f'], REG = { tim: 'auntie', mai: 'office_f', tong: 'capman' };
 const GUEST = { gold: ['auntie2', 'uncle2'], hostel: TOUR, herb: ['uncle2', 'granny'], pier: TOUR, mall: ['dress', 'casual_f', 'teen'], tutor: STUD, cat: ['student', 'masked', 'teen'], hall: ['teen', 'dress', 'casual_f'], campus: STUD, office: WORK, condo: ['masked', 'casual_m', 'dress'], gym: ['sport'], hospital: ['granny', 'uncle2', 'auntie2'], mansion: ['casual_m', 'capman', 'casual_f'] };
+/* ฉากคุยของเนื้อเรื่อง (S.film มาจาก main.js): ยืนคุยอยู่กับที่จนจบบท พูดเมื่อเป็นบทของตัวเอง */
+function* film(p, j) { const f = () => { const f = p.w.S.film; return f && f.job === j ? f : null; }; while (f()) { const { me, clip, voice } = f(), c = clip || (me && !voice ? 'talk' : 'listen'); if (p.a.clip !== c) act(p, c, c === 'call' ? 'phone' : []); p.a.talk = me && !voice ? 1 : 0; p.eye = c === 'call' ? null : p.w.S.bike; yield .1; } p.a.talk = 0; }
+function* lead(p) { const b = p.w.S.bike; p.face = Math.atan2(b.x - p.a.x, b.z - p.a.z); yield* film(p, null); for (;;) { act(p, 'wait'); yield 9; } }
 function* fare(p) {
   const w = p.w, S = w.S, b = S.bike, j = p.job, ride = j.type === 'person', stage = j.stage, on = () => S.job === j && j.stage === stage, far = () => Math.hypot(p.a.x - b.x, p.a.z - b.z), idle = () => S.sky.rain ? act(p, 'wait', 'umbrella', { over: 'o_umb' }) : act(p, ...pick(p, ['phone', 'phone'], ['phone', 'phone'], ['wait']));
   if (p.door) yield { x: p.x, z: p.z, v: 1.7, face: p.yaw }; const wait = () => on() && !(ride && stage === 'trip'); p.alert = () => !wait() || far() < 34; while (wait() && far() >= 34) { idle(); yield R(p, 6, 11); } p.alert = null; p.eye = b;
@@ -131,11 +136,12 @@ function* fare(p) {
     if (j.near && Math.abs(b.v) < 4.5) { const t = w.beside(b, p.a, ride ? .95 : 1.1); if (Math.hypot(t.x - p.a.x, t.z - p.a.z) > .3) { yield { ...t, v: 2.8, max: .25 }; continue; } p.face = t.face; if (p.a.clip !== 'idle') act(p, 'idle'); yield .1; continue; }
     if (p.a.clip !== 'hail') act(p, 'hail', [], { rate: 1.1 }); p.face = Math.atan2(b.x - p.a.x, b.z - p.a.z); yield .15;
   }
+  if (j.guest?.story && stage === 'pick') { if (ride) yield* film(p, j); else { act(p, 'give', 'bag', { rate: 1, fade: .2 }); yield 1.2; p.held = []; yield 1; yield* film(p, j); act(p, 'wai', [], { rate: 1 }); yield 2.3; p.leaving = true; for (;;) { act(p, 'wait'); yield 9; } } }
   if (S.job === j && ride) {
     const side = SKIRT.includes(p.look.who); p.eye = null; w.stage.cast(p.a, { ...p.look, who: p.look.who + '+' }); act(p, side ? 'ride_side' : 'ride', [], { fade: .45 }); p.seat = { k: stage === 'trip' ? 1 : 0, to: 1, side, x: p.a.x, z: p.a.z, yaw: p.a.yaw }; const chat = j.trait?.id === 'chat' || j.guest;
     while (S.job === j) { yield .4; p.a.talk = chat && Math.sin(w.t * .9) > -.2 ? 1 : 0; } p.a.talk = 0;
-    const t = w.beside(b, w.kerb(b), 1.15); Object.assign(p.seat, { to: 0, x: t.x, z: t.z, yaw: t.face }); act(p, 'idle', [], { fade: .45 }); yield .55; w.stage.cast(p.a, p.look); Object.assign(p.a, { x: t.x, y: .19, z: t.z, yaw: t.face, frame: null, shade: 1 }); p.face = t.face; p.seat = null; p.eye = b; yield .15; act(p, 'wai', [], { rate: 1 }); yield 2.3;
-  } else if (!ride && !S.job && j.load === 0 && p.a.clip !== 'hail') { p.eye = b; act(p, 'give', [], { rate: 1, fade: .2 }); yield .95; p.held = ['bag']; yield 1.2; act(p, 'wai', 'bag', { rate: 1 }); yield 2.3; p.bag = true; }
+    const t = w.beside(b, w.kerb(b), 1.15); Object.assign(p.seat, { to: 0, x: t.x, z: t.z, yaw: t.face }); act(p, 'idle', [], { fade: .45 }); yield .55; w.stage.cast(p.a, p.look); Object.assign(p.a, { x: t.x, y: .19, z: t.z, yaw: t.face, frame: null, shade: 1 }); p.face = t.face; p.seat = null; p.eye = b; yield .15; yield* film(p, j); act(p, 'wai', [], { rate: 1 }); yield 2.3;
+  } else if (!ride && !S.job && j.load === 0 && p.a.clip !== 'hail') { p.eye = b; act(p, 'give', [], { rate: 1, fade: .2 }); yield .95; p.held = ['bag']; yield 1.2; yield* film(p, j); act(p, 'wai', 'bag', { rate: 1 }); yield 2.3; p.bag = true; }
   else { act(p, 'hip'); yield 2.5; }
   p.eye = null; p.leaving = true; if (w.join(p)) return; const q = S.roads.locate(p.a.x, p.a.z, 0), e = q.e, side = (p.a.x - q.x) * -e.dz + (p.a.z - q.z) * e.dx > 0 ? 1 : -1, dir = q.s > e.len / 2 ? -1 : 1; for (let i = 1; i < 6; i++) { const s = q.s + dir * i * 6; if (s < 5 || s > e.len - 5) break; const c = S.roads.at(e, s, side * (e.w - .55)); yield { x: c.x, z: c.z, v: 1.5, y: .16, ...(p.bag ? { held: 'bag', over: 'o_bag' } : {}) }; } for (;;) { act(p, 'phone', 'phone'); yield 9; }
 }
@@ -172,7 +178,7 @@ export function makeRoutine(S, bike, local = []) {
   function drop(p) { const i = live.indexOf(p); if (i >= 0) live.splice(i, 1); if (p.a) { Object.assign(p.a, { on: false, held: [], frame: null }); pool.push(p.a); } p.a = null; p.gen = p.go = null; }
   function raise(p, look = null) {
     const a = pool.pop(), A = ACT[p.act], r = seeded(p.seed * 5 + (A?.home ? 1 : S.day * 101 + Math.floor(w.h / 1.5) * 17)); r(); r(); p.look = look || dressed(p.who || A.who(p, w.h, r), Math.floor(r() * 9999)); stage.cast(a, p.look); reset(a, { x: p.x, y: p.y, z: p.z, yaw: p.yaw }); Object.assign(p, { a, w, r, wait: 0, go: null, face: p.yaw, eye: null, held: [], over: null, alert: null, wet: false, side: 0, beat: undefined, cool: 1 + r() * 5, peek: 0, seat: A ? p.seat : null });
-    p.gen = p.act === 'fare' ? fare(p) : RUN[p.act](p); live.push(p); if (S.sky.rain && A && !A.dry && !p.dry) hide(p, true); step(p, 0); if (CLIPT(a)) a.t = r() * 9; a.mix = 1; a.was = null; if (a.oto) a.ow = 1;
+    p.gen = p.act === 'fare' ? fare(p) : p.act === 'lead' ? lead(p) : RUN[p.act](p); live.push(p); if (S.sky.rain && A && !A.dry && !p.dry) hide(p, true); step(p, 0); if (CLIPT(a)) a.t = r() * 9; a.mix = 1; a.was = null; if (a.oto) a.ow = 1;
   }
   const CLIPT = a => stage.clips[a.clip]?.loop, wants = p => { const A = ACT[p.act], v = A.on(w.h) * (S.sky.rain && !A.dry ? A.fair ? 0 : .6 : 1); return (A.pair ? p.sc.list[0] : p).thr < v; };
   function hide(p, now) { p.wet = true; p.go = null; p.wait = 0; p.alert = null; p.eye = null; p.gen = shelter(p); if (now && !(ACT[p.act].open || p.open || p.umb)) { const d = p.room ?? 1.3; p.a.x += p.bx * d; p.a.z += p.bz * d; p.gen = RUN.stay(p); } }
@@ -182,14 +188,14 @@ export function makeRoutine(S, bike, local = []) {
     want.sort((p, q) => p.d - q.d); for (const p of want) { if (pool.length < 4) { let out = null; for (const q of live) if (q.d > (out?.d ?? p.d + 12) && ACT[q.act] && !see(q.a.x, q.a.z, 2)) out = q; if (!out) { p.known = false; break; } drop(out); } raise(p); }
     for (const p of [...live]) if (p.a && p.act === 'fare' && p.leaving) { const d = Math.hypot(p.a.x - b.x, p.a.z - b.z); if (d > 60 || d > 22 && !see(p.a.x, p.a.z, 2)) drop(p); }
     /* ลูกค้าของงานปัจจุบัน */
-    const j = S.job; if (!j) cl = null; else if (cl !== j && !(j.type === 'food' && j.stage === 'pick')) { const q = j.stage === 'pick' ? j.from : j.to, up = j.type === 'person' && j.stage === 'trip', d = Math.hypot(q.x - b.x, q.z - b.z); if ((up || d < 82) && pool.length) { cl = j; const k = w.kerb(q), id = q.id, who = j.guest ? REG[j.guest.who.id] : null, seed = Math.floor(j.pay * 7 + q.x * 3 + S.t) % 9973 + 9973, r = seeded(seed); r(); r(); const L = GUEST[id] || LOCAL, p = { act: 'fare', job: j, x: k.x + k.e.dx * .8, z: k.z + k.e.dz * .8, y: .1, yaw: k.yaw, seed: Math.abs(seed), sc: { list: [], seed: 1 }, i: seed % 2, bx: k.dx, bz: k.dz, door: false, leaving: false, bag: false };
-      if (!up && d < 40 && !first) { p.door = true; } const home = { x: p.x, z: p.z }; if (p.door) { p.x += k.dx * 1.9; p.z += k.dz * 1.9; } raise(p, dressed(j.type === 'person' && who || L[Math.floor(r() * L.length)], j.guest ? 77 : seed)); Object.assign(p, home); } }
+    const j = S.job, tale = j?.guest?.story, part = tale && j.type === 'food' ? j.stage : j; if (!j) cl = null; else if (cl !== part && !(j.type === 'food' && j.stage === 'pick' && !tale)) { const q = j.stage === 'pick' ? j.from : j.to, up = j.type === 'person' && j.stage === 'trip', d = Math.hypot(q.x - b.x, q.z - b.z); if ((up || d < 82) && pool.length) { cl = part; const k = w.kerb(q), id = q.id, who = j.guest ? REG[j.guest.who.id] : null, seed = Math.floor(j.pay * 7 + q.x * 3 + S.t) % 9973 + 9973, r = seeded(seed); r(); r(); const L = GUEST[id] || LOCAL, p = { act: 'fare', job: j, x: k.x + k.e.dx * .8, z: k.z + k.e.dz * .8, y: .1, yaw: k.yaw, seed: Math.abs(seed), sc: { list: [], seed: 1 }, i: seed % 2, bx: k.dx, bz: k.dz, door: false, leaving: false, bag: false };
+      if (!up && d < 40 && !first) { p.door = true; } const home = { x: p.x, z: p.z }; if (p.door) { p.x += k.dx * 1.9; p.z += k.dz * 1.9; } raise(p, tale ? played(part === 'trip' ? STORY.cast[j.guest.ep.meet] : j.guest.who) : dressed(j.type === 'person' && who || L[Math.floor(r() * L.length)], j.guest ? 77 : seed)); Object.assign(p, home); } }
   }
   /* ให้กิจวัตรเดินไปหนึ่งก้าว */
   function step(p, dt) {
     const a = p.a;
     if (p.go) { const g = p.go, dx = g.x - a.x, dz = g.z - a.z, d = Math.hypot(dx, dz); if (d <= g.v * dt + .03 || (g.max = (g.max ?? 30) - dt) <= 0) { if (d <= g.v * dt + .03) { a.x = g.x; a.z = g.z; if (g.face !== undefined) p.face = g.face; } p.go = null; p.wait = 0; } else { a.x += dx / d * g.v * dt; a.z += dz / d * g.v * dt; p.face = Math.atan2(dx, dz); } }
-    if (!p.go) { p.wait -= dt; if (p.alert && p.alert()) p.wait = 0; for (let n = 0; p.wait <= 0 && !p.go && p.a && n < 8; n++) { const { value: v, done } = p.gen.next(); if (!p.a) return; if (done) p.gen = p.act === 'fare' ? RUN.stay(p) : RUN[p.act](p); else if (typeof v === 'number') p.wait = v; else { p.go = { ...v }; const c = v.clip || gait(p.look.who, v.v), h = [].concat(v.held || []); a.play(c, { fade: sits(a.clip) ? .6 : .25, rate: v.v / (speedOf(c) * a.h) }); p.held = h; p.over = v.over || null; a.talk = v.over === 'o_call' ? .8 : 0; } } }
+    if (!p.go) { p.wait -= dt; if (p.alert && p.alert()) p.wait = 0; for (let n = 0; p.wait <= 0 && !p.go && p.a && n < 8; n++) { const { value: v, done } = p.gen.next(); if (!p.a) return; if (done) p.gen = p.act === 'fare' || p.act === 'lead' ? RUN.stay(p) : RUN[p.act](p); else if (typeof v === 'number') p.wait = v; else { p.go = { ...v }; const c = v.clip || gait(p.look.who, v.v), h = [].concat(v.held || []); a.play(c, { fade: sits(a.clip) ? .6 : .25, rate: v.v / (speedOf(c) * a.h) }); p.held = h; p.over = v.over || null; a.talk = v.over === 'o_call' ? .8 : 0; } } }
     a.y += ((p.go?.y ?? (Math.hypot(a.x - p.x, a.z - p.z) < 2.2 ? p.y : flat(a.x, a.z))) - a.y) * (1 - Math.exp(-9 * dt)); a.yaw += wrap(p.face - a.yaw) * (1 - Math.exp(-7 * dt)); if (p.beat !== undefined) a.t = w.t - p.beat; a.held = p.held; lap(a, p.over);
   }
   /* เหลียวมองมอไซค์ที่วิ่งผ่าน */
@@ -217,7 +223,9 @@ export function makeRoutine(S, bike, local = []) {
   /* ขึ้นลงเบาะหลัง: ร่างค่อยๆ ย้ายจากที่ยืนไปที่นั่ง แล้วเอียงไปกับรถ */
   function pillion(p, dt) { const s = p.seat, a = p.a; if (!s || s.k === undefined) return; s.k = clamp(s.k + (s.to ? dt : -dt) / .45, 0, 1); const k = s.k * s.k * (3 - 2 * s.k); bike.seat.updateWorldMatrix(true, false); a.frame ||= new THREE.Matrix4(); M1.copy(bike.seat.matrixWorld).multiply(M2.makeRotationY(s.side ? -PI / 2 : PI)); const e = M1.elements, g = Math.hypot(e[0], e[1], e[2]); for (let i = 0; i < 11; i++) if (i % 4 < 3) e[i] *= HS / g; M2.makeRotationY(s.yaw).scale(new THREE.Vector3(HS, HS, HS)).setPosition(s.x, .19, s.z); for (let i = 0; i < 16; i++) a.frame.elements[i] = M2.elements[i] + (e[i] - M2.elements[i]) * k; Object.assign(a, { x: b.x, y: b.y, z: b.z, yaw: b.yaw + (s.side ? -PI / 2 : PI), shade: 0 }); }
   for (const o of cabs) reset(o.a, { on: false, clip: o.clip, shade: 0, t: o.a.id * 1.3 }); recast(true);
-  return { group: stage.group, tick(dt, time) {
+  return { group: stage.group, lead: () => { const j = S.film?.job, p = live.find(p => p.act === 'lead' || p.act === 'fare' && j && p.job === j && !p.leaving); return p ? p.a : null; },
+    /* ฉากเช้า: ให้ตัวละครยืนรอที่ขอบทางข้างรถ */
+    enter(o) { if (!pool.length) return; const k = w.kerb(b); raise({ act: 'lead', x: k.x, z: k.z, y: .1, yaw: k.yaw, seed: o.seed, sc: { list: [], seed: 1 }, i: 0, bx: k.dx, bz: k.dz, dry: true }, played(o)); }, tick(dt, time) {
     w.t += dt; w.h = S.hour; people.wet = S.sky.rain; if ((due -= dt) <= 0) { due = .25; recast(false); }
     for (const o of walkers) stroll(o, dt); for (const p of [...live]) { if (!p.a) { const i = live.indexOf(p); if (i >= 0) live.splice(i, 1); continue; } const A = ACT[p.act]; if (A && !A.dry && !p.dry && S.sky.rain !== p.wet) { if (S.sky.rain) hide(p); else { p.wet = false; p.gen = home(p); p.go = null; p.wait = p.r() * 3; p.over = null; p.held = []; } } step(p, dt); if (!p.a) continue; pillion(p, dt); p.a.look = eyes(p, p.a, dt); } for (const sc of games) rally(sc, dt); for (const o of cabs) drivers(o, dt); stage.tick(dt, time);
   } };

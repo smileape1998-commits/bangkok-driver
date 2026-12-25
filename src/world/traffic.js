@@ -25,7 +25,7 @@ export function makeTraffic(cars, roads) {
   return { group, tick(cars, b, by, time = 0) {
     const on = time * 1.6 % 1 < .55, night = U.uNight.value; head.material.uniforms.uAmt.value = night * .42;
     /* วาดเฉพาะคันที่อยู่หน้ากล้องและยังไม่จมหมอก ซ่อนคันที่จ่อกล้อง */
-    const see = sight(), seen = c => c.on && !(cam.position.y < 12 && Math.hypot(c.x - cam.position.x, c.z - cam.position.z) < c.len / 2 + 2.2) && see(c.x, c.z, c.len);
+    const see = sight(), seen = c => c.on && !c.veil && !(cam.position.y < 12 && Math.hypot(c.x - cam.position.x, c.z - cam.position.z) < c.len / 2 + 2.2) && see(c.x, c.z, c.len);
     for (const { m, list } of Object.values(sets)) { let n = 0; for (const c of list) if (c.seen = seen(c)) { m.setColorAt(n, c.paint); m.setMatrixAt(n++, M.compose(PO.set(c.x, .18, c.z), Q.setFromAxisAngle(UP, c.yaw), ONE)); } some(m, n); }
     let nb = 0, nk = 0, nh = 0, ns = 0, np = 0;
     for (const c of cars.list) if (c.on) { const cs = Math.cos(c.yaw), sn = Math.sin(c.yaw), put = (m, k, a, y, z) => m.setMatrixAt(k, M.compose(PO.set(c.x + a * cs + z * sn, y, c.z - a * sn + z * cs), Q, ONE)), [w, y0, back, front] = LAMPS[c.kind], y = y0 + .18; Q.setFromAxisAngle(UP, c.yaw);
